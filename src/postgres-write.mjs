@@ -3,7 +3,7 @@ const iso=s=>typeof s==='string'&&Number.isFinite(Date.parse(s))&&new Date(s).to
 export async function importObservations(client,rows){
   if(!client||typeof client.query!=='function'||!Array.isArray(rows)||rows.length>500)throw Error('invalid import batch');
   for(const p of rows){
-    if(!p||p.network!=='solana'||![p.pool,p.baseMint,p.quoteMint].every(publicKey)||!iso(p.observedAt)||!iso(p.createdAt)||p.observedAt<p.createdAt)throw Error('invalid observation');
+    if(!p||p.datasetMode==='synthetic-demo'||p.network!=='solana'||![p.pool,p.baseMint,p.quoteMint].every(publicKey)||!iso(p.observedAt)||!iso(p.createdAt)||p.observedAt<p.createdAt)throw Error('invalid observation');
     for(const key of ['liquidityUsd','volume24hUsd','trades24h'])if(p[key]!==null&&(!Number.isFinite(p[key])||p[key]<0||key==='trades24h'&&!Number.isSafeInteger(p[key])))throw Error('invalid measure');
   }
   await client.query('BEGIN');

@@ -7,6 +7,6 @@ export default defineConfig({
   compatibilityDate:"2026-12-01",
   compatibilityFlags:["nodejs_compat"],
   assets:{runWorkerFirst:true},
-  env:{ASSETS:bindings.assets(),AM_PREVIEW_AUTHORIZED:bindings.text("no"),AM_DATASET_MODE:bindings.text("disabled"),AM_OBSERVED_DATA_AUTHORIZED:bindings.text("no"),AM_REDISTRIBUTION_AUTHORIZED:bindings.text("no")}
+  env:{ASSETS:bindings.assets(),AM_PREVIEW_AUTHORIZED:bindings.text("no"),AM_DATASET_MODE:bindings.text("disabled"),AM_OBSERVED_DATA_AUTHORIZED:bindings.text("no"),AM_REDISTRIBUTION_AUTHORIZED:bindings.text("no"),AM_PRIVATE_RESEARCH_AUTHORIZED:bindings.text("no")}
  }
 });
