@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AFTERMARKET / Market Atlas</title><link rel="stylesheet" href="/terminal.css"><script defer src="/terminal.js"></script></head>
+<body>
+<header class="mast"><a href="/" class="wordmark">AFTERMARKET<span>.</span></a><span class="edition">RESEARCH EDITION / SOLANA</span><span class="stamp">LOCAL PREVIEW</span></header>
+<main>
+<section class="intro"><div><p class="eyebrow">01 / MARKET ATLAS</p><h1>Markets have<br><em>lifespans.</em></h1><p class="lede">Look beyond launch-day attention. Compare observed liquidity and activity at equivalent pool ages, with the evidence coverage in view.</p></div><aside class="note"><p class="eyebrow">THE RESEARCH QUESTION</p><p>What remains at day 7, day 14, day 30?</p><small>Pool-level observations, not project survival. Read-only. Powered by CoinGecko.</small></aside></section>
+<section class="controls" aria-label="Research controls"><form id="controls"><label>Historical cutoff (UTC)<input id="cutoff" type="date"></label><label>Token mint (optional)<input id="mint" placeholder="Solana mint address" maxlength="44" autocomplete="off" spellcheck="false"></label><label>Measure<select id="measure"><option value="medianRetentionPct">Liquidity retained</option><option value="observedActivePct">Observed activity</option><option value="activityCoveragePct">Activity coverage</option><option value="retentionCoveragePct">Retention coverage</option></select></label><button type="submit">Run research <span>↗</span></button></form></section>
+<div id="status" role="status" aria-live="polite" class="status">Loading research dataset…</div>
+<section class="workspace"><div class="section-head"><div><p class="eyebrow">02 / AGE-ALIGNED COMPARISON</p><h2>Lifecycle matrix</h2></div><p id="scope">Discovered pools only</p></div>
+<div class="legend"><span>Measured value + coverage</span><span class="unknown">— Missing evidence</span><span class="immature">○ Not mature</span></div>
+<div class="table-wrap" tabindex="0" aria-label="Scrollable lifecycle matrix"><table id="matrix"><thead><tr><th>Creation cohort / venue / quote / band</th><th>D01</th><th>D03</th><th>D07</th><th>D14</th><th>D30</th></tr></thead><tbody></tbody></table></div>
+<div class="evidence" id="evidence" aria-live="polite"><p class="eyebrow">03 / EVIDENCE DESK</p><h2>Inspect a measurement</h2><p>Select a matrix cell to see the sample, coverage and measurement rules.</p></div>
+</section>
+<section class="search"><p class="eyebrow">04 / ASSET DOSSIER</p><h2>Mint-linked pool history</h2><p>Search a full mint address above. A mint may belong to multiple pools; they remain separate observations.</p><div id="matches"></div></section>
+<section class="methods"><p class="eyebrow">05 / RESEARCH STANDARD</p><h2>Uncertainty is data.</h2><p>Only observations available at the historical cutoff are included. The initial observation must be within 24 hours of pool creation. Endpoint measurements must fall within six hours before the selected age. USD reserve changes reflect price changes as well as liquidity movements.</p><p>Activity requires at least $1,000 in observed reserves and one reported trade in the prior 24 hours. This is not a safety score. Missing evidence is never treated as zero.</p><small>Methodology: pool-lifecycle-v0.2 · Provider-reported identities, independent chain verification pending · No public redistribution or billing enabled.</small></section>
+</main><footer>AFTERMARKET / BEYOND THE LAUNCH <span>Research, not recommendations.</span></footer>
+</body></html>

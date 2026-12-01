@@ -10,6 +10,7 @@
     "test": "node --test",
     "ingest": "node src/ingest.mjs",
     "collect": "node src/collect-cli.mjs",
-    "report": "node src/report-cli.mjs"
+    "report": "node src/report-cli.mjs",
+    "terminal": "node src/terminal-cli.mjs"
   }
 }
