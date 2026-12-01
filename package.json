@@ -12,6 +12,7 @@
     "collect": "node src/collect-cli.mjs",
     "report": "node src/report-cli.mjs",
     "terminal": "node src/terminal-cli.mjs",
-    "access": "node src/access-cli.mjs"
+    "access": "node src/access-cli.mjs",
+    "advanced": "node src/advanced-cli.mjs"
   }
 }

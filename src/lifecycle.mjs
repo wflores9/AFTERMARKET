@@ -18,7 +18,7 @@ export function liquidityBand(n){
 }
 export function lifecycle(history,{asOf,horizonDays=7,baselineHours=24,toleranceHours=6}={}){
   const cutoff=timestamp(asOf);
-  if(!Number.isInteger(horizonDays)||horizonDays<1||horizonDays>90||!Number.isInteger(baselineHours)||baselineHours<1||baselineHours>24||!Number.isInteger(toleranceHours)||toleranceHours<1||toleranceHours>24||horizonDays*24-toleranceHours<baselineHours)throw Error('Invalid lifecycle windows');
+  if(!Number.isInteger(horizonDays)||horizonDays<1||horizonDays>90||!Number.isInteger(baselineHours)||baselineHours<1||baselineHours>24||!Number.isInteger(toleranceHours)||toleranceHours<1||toleranceHours>24)throw Error('Invalid lifecycle windows');
   if(!Array.isArray(history)||!history.length)throw Error('Expected pool history');
   const visible=history.map(p=>({p,t:timestamp(p.observedAt)})).filter(x=>x.t<=cutoff).sort((a,b)=>a.t-b.t);
   if(!visible.length)return null;

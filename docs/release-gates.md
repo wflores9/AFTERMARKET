@@ -10,3 +10,5 @@ BASH 06: deployment, submission, reproducible demo and documentation.
 Hackathon target December 15 per supplied announcement. Organizer registration link could not be opened during initial research; confirm eligibility, exact cutoff timezone, API credits, public repository rules and submission format before relying on them. Do not assume award or API commercial rights.
 
 BASH 04 local account candidate is implemented; see commercial.md. All new test execution deferred at founder direction. Production payment and identity activation remain unauthorized.
+
+BASH 05 candidate: see advanced.md. Source additions do not constitute security or accuracy qualification. No release authorized until full test execution, live provider validation, and production infrastructure gates pass.

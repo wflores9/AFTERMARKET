@@ -55,3 +55,16 @@ $('sign-in').addEventListener('submit',async e=>{
 });
 $('sign-out').addEventListener('click',async()=>{try{const r=await fetch('/api/account/sign-out',{method:'POST'});if(!r.ok)throw Error();await accountStatus();}catch{$('account-status').textContent='Sign-out unavailable';}});
 accountStatus();
+
+function researchForm(form,output,path,params){
+  let seq=0;
+  $(form).addEventListener('submit',async e=>{
+    e.preventDefault();const id=++seq,out=$(output);out.textContent='Loading research…';
+    try{
+      const q=new URLSearchParams(params());if($('cutoff').value)q.set('asOf',new Date($('cutoff').value+'T23:59:59.999Z').toISOString());
+      const r=await fetch(path+'?'+q);const data=await r.json();if(id===seq)out.textContent=r.ok?JSON.stringify(data,null,2):data.error??'Research unavailable';
+    }catch{if(id===seq)out.textContent='Research service unavailable';}
+  });
+}
+researchForm('autopsy-form','autopsy-result','/api/autopsy',()=>({pool:$('autopsy-pool').value.trim()}));
+researchForm('studio-form','studio-result','/api/studio',()=>{const p={days:$('studio-days').value};if($('studio-venue').value.trim())p.venue=$('studio-venue').value.trim();if($('studio-band').value)p.band=$('studio-band').value;return p;});

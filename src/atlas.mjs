@@ -19,7 +19,7 @@ export function atlasFromHistories(histories,{asOf,mint=null}){
   }
   return {methodology:METHODOLOGY,asOf,ages:AGES,scope:'CoinGecko-discovered Solana pools; not distinct tokens or the full market',poolCount:reports[0].discoveredPools,groups:[...groups.values()],matches:match,searchMint:mint};
 }
-export function readAtlas(path,options,{maxRows=20000}={}){
+export function readHistories(path,options,{maxRows=20000}={}){
   if(!Number.isSafeInteger(maxRows)||maxRows<1||maxRows>100000)throw Error('invalid limit');
   if(typeof options?.asOf!=='string'||!Number.isFinite(Date.parse(options.asOf))||new Date(options.asOf).toISOString()!==options.asOf)throw Error('invalid cutoff');
   const db=new DatabaseSync(path,{readOnly:true});
@@ -34,8 +34,9 @@ export function readAtlas(path,options,{maxRows=20000}={}){
       if(!grouped.has(r.pool))grouped.set(r.pool,[]);
       grouped.get(r.pool).push(p);
     }
-    const result=atlasFromHistories([...grouped.values()],options);
     db.exec('COMMIT');
-    return {...result,observationCount:rows.length};
+    return {histories:[...grouped.values()],observationCount:rows.length};
   }finally{db.close();}
 }
+
+export function readAtlas(path,options,limits){const {histories,observationCount}=readHistories(path,options,limits);return {...atlasFromHistories(histories,options),observationCount};}
