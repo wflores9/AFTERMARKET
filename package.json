@@ -13,6 +13,12 @@
     "report": "node src/report-cli.mjs",
     "terminal": "node src/terminal-cli.mjs",
     "access": "node src/access-cli.mjs",
-    "advanced": "node src/advanced-cli.mjs"
+    "advanced": "node src/advanced-cli.mjs",
+    "demo": "node src/terminal-cli.mjs --demo",
+    "qualify": "node scripts/qualify.mjs",
+    "import:postgres": "node src/postgres-import-cli.mjs"
+  },
+  "dependencies": {
+    "pg": "8.23.1"
   }
 }

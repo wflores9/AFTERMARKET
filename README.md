@@ -23,3 +23,6 @@ See [persistence and operational limitations](docs/persistence.md). Node 22.16+ 
 
 ## BASH 02 — lifecycle research
 See [methodology v0.2](docs/lifecycle.md). Run `npm test` locally while hosted CI is unavailable. No live data or public reports authorized.
+
+## Release candidate
+Synthetic demo: `npm run demo` then open http://127.0.0.1:4173. Offline qualification: `npm run qualify -- FULL_COMMIT_SHA` (clean checkout, Node 22.16+). See docs/release.md for activation gates and submission narrative. No live production deployment authorized.
