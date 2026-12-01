@@ -41,3 +41,17 @@ async function load(){
 $('controls').addEventListener('submit',e=>{e.preventDefault();load();});
 $('measure').addEventListener('change',()=>{$('evidence').replaceChildren(el('h2','Inspect a measurement'),el('p','Select a matrix cell.'));render();});
 load();
+
+async function accountStatus(){
+  try{const r=await fetch('/api/account');if(!r.ok)throw Error();const a=await r.json();
+    $('account-status').textContent=a.signedIn?'Signed in · '+a.plan+' · Free beta':'Guest researcher · Free beta';
+    $('sign-in').hidden=a.signedIn;$('sign-out').hidden=!a.signedIn;
+  }catch{$('account-status').textContent='Membership service unavailable';}
+}
+$('sign-in').addEventListener('submit',async e=>{
+  e.preventDefault();const invitation=$('invitation').value;$('invitation').value='';
+  try{const r=await fetch('/api/account/sign-in',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({invitation})});if(!r.ok){$('account-status').textContent='Invitation unavailable or expired';return;}await accountStatus();}
+  catch{$('account-status').textContent='Sign-in unavailable';}
+});
+$('sign-out').addEventListener('click',async()=>{try{const r=await fetch('/api/account/sign-out',{method:'POST'});if(!r.ok)throw Error();await accountStatus();}catch{$('account-status').textContent='Sign-out unavailable';}});
+accountStatus();

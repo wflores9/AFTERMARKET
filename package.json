@@ -11,6 +11,7 @@
     "ingest": "node src/ingest.mjs",
     "collect": "node src/collect-cli.mjs",
     "report": "node src/report-cli.mjs",
-    "terminal": "node src/terminal-cli.mjs"
+    "terminal": "node src/terminal-cli.mjs",
+    "access": "node src/access-cli.mjs"
   }
 }
