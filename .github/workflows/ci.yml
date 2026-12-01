@@ -1,6 +1,7 @@
 name: Baseline qualification
 on:
-  pull_request:
+  pull_request: {}
+  workflow_dispatch: {}
   push:
     branches: [main, feat/baseline]
 permissions:

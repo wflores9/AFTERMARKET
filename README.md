@@ -17,3 +17,6 @@ npm run ingest
 Ingestion writes a timestamped local JSON snapshot under data/. Never commit keys or raw provider datasets. Verify provider storage/redistribution rights before running collection beyond development or publishing derived data.
 
 See [architecture](docs/architecture.md), [methodology](docs/methodology.md) and [release gates](docs/release-gates.md).
+
+## BASH 01 — persistent collection candidate
+See [persistence and operational limitations](docs/persistence.md). Node 22.16+ required. No live collector has been activated.
