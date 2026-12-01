@@ -18,3 +18,5 @@ Versioned content-addressed local records wrap the exact intelligence report (da
 
 ## Integration and gates
 GET /api/intelligence?days=7&pool=OPTIONAL_POOL&asOf=OPTIONAL_UTC_TIMESTAMP shares the existing read-only research API gates and rate controls. Terminal Intelligence section renders cohort tables, fingerprint checkpoints, resilience episodes, comparable sample metrics and hash identifiers. No payment, cloud resource, live provider calls or deployment activated. Tests are written but execution remains deferred at founder direction. No claim of market uniqueness; differentiation hypothesis requires user and competitor validation. The small synthetic dataset demonstrates missingness but does not support a valid peer percentile.
+
+Sixteen new fixture cases written. Attribution fingerprints cover only applicable evidence available at cutoff. All tests remain unexecuted in RC 03.

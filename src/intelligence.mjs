@@ -87,6 +87,7 @@ export function observatory(histories,{asOf,horizonDays=7,attributions=[],demo=f
 export function intelligence(histories,{asOf,pool=null,horizonDays=7,demo=false,attributions=[]}){
  const rows=visibleHistories(histories,asOf);
  const target=pool===null?null:rows.find(h=>h[0].pool===pool);
- const report={methodology:INTELLIGENCE_VERSION,lifecycleMethodology:METHODOLOGY,datasetMode:demo?'synthetic-demo':'observed',asOf,pool,horizonDays,datasetSha256:fingerprint(rows),attributionSha256:fingerprint([...attributions].sort((a,b)=>cmp(a.pool,b.pool))),marketFingerprint:target?marketFingerprint(target,{asOf}):null,comparables:pool===null?null:comparableMarkets(rows,{pool,asOf,horizonDays}),observatory:observatory(rows,{asOf,horizonDays,attributions,demo})};
+ const observationReport=observatory(rows,{asOf,horizonDays,attributions,demo});
+ const report={methodology:INTELLIGENCE_VERSION,lifecycleMethodology:METHODOLOGY,datasetMode:demo?'synthetic-demo':'observed',asOf,pool,horizonDays,datasetSha256:fingerprint(rows),attributionSha256:fingerprint(observationReport.attributionEvidence),marketFingerprint:target?marketFingerprint(target,{asOf}):null,comparables:pool===null?null:comparableMarkets(rows,{pool,asOf,horizonDays}),observatory:observationReport};
  return {...report,reportSha256:fingerprint(report)};
 }
