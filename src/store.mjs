@@ -14,11 +14,34 @@ export class Store {
       CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
       CREATE TRIGGER IF NOT EXISTS observations_no_update BEFORE UPDATE ON observations BEGIN SELECT RAISE(ABORT,'immutable observation'); END;
       CREATE TRIGGER IF NOT EXISTS observations_no_delete BEFORE DELETE ON observations BEGIN SELECT RAISE(ABORT,'immutable observation'); END;`);
+    this.tx(()=>{
+      const schema=this.db.prepare("SELECT sql FROM sqlite_master WHERE name='attempts'").get().sql;
+      if(!schema.includes("'historical'")){
+        this.db.exec("ALTER TABLE attempts RENAME TO attempts_old; CREATE TABLE attempts (id TEXT PRIMARY KEY, started TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('discover','refresh','historical')), subject TEXT NOT NULL, outcome TEXT NOT NULL CHECK(outcome IN ('pending','ok','error','rate_limited')), finished TEXT, received INTEGER, rejected INTEGER) STRICT; INSERT INTO attempts SELECT * FROM attempts_old; DROP TABLE attempts_old; CREATE INDEX attempts_started ON attempts(started); CREATE INDEX attempts_subject ON attempts(kind,subject,started);");
+      }
+      this.db.exec("CREATE TABLE IF NOT EXISTS historical_bars (pool TEXT NOT NULL, timestamp INTEGER NOT NULL, digest TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(pool,timestamp,digest)) STRICT;");
+    });
   }
+  completeHistorical(id,bars,now){
+    return this.tx(()=>{
+      const attempt=this.db.prepare("SELECT * FROM attempts WHERE id=? AND outcome='pending' AND kind='historical'").get(id);
+      if(!attempt||!Array.isArray(bars)||bars.length>168)throw Error('Invalid historical attempt');
+      for(const b of bars){
+        if(b.pool!==attempt.subject||b.source!=='coingecko'||b.interval!=='hour'||b.currency!=='usd'||b.token!=='base'||!Number.isSafeInteger(b.timestamp)||!Number.isSafeInteger(b.receivedAt)||b.receivedAt<Date.parse(attempt.started)||b.receivedAt>now||b.timestamp*1000+3600000>b.receivedAt||!/^[a-f0-9]{64}$/.test(b.digest)||![b.open,b.high,b.low,b.close,b.volume].every(Number.isFinite)||b.low<0||b.volume<0||b.high<Math.max(b.open,b.close,b.low)||b.low>Math.min(b.open,b.close))throw Error('Invalid historical evidence');
+        const clean=Object.fromEntries(['pool','timestamp','open','high','low','close','volume','currency','token','interval','source','endpoint','receivedAt','digest'].map(k=>[k,b[k]]));
+        const payload=JSON.stringify(clean);
+        const prior=this.db.prepare('SELECT payload FROM historical_bars WHERE pool=? AND timestamp=? AND digest=?').get(b.pool,b.timestamp,b.digest);
+        if(prior){const p=JSON.parse(prior.payload);for(const k of ['open','high','low','close','volume'])if(p[k]!==b[k])throw Error('Conflicting historical evidence');}
+        else this.db.prepare('INSERT INTO historical_bars VALUES(?,?,?,?)').run(b.pool,b.timestamp,b.digest,payload);
+      }
+      this.db.prepare("UPDATE attempts SET outcome='ok',finished=?,received=?,rejected=0 WHERE id=?").run(iso(now),bars.length,id);
+    });
+  }
+  historical(pool){return this.db.prepare('SELECT payload FROM historical_bars WHERE pool=? ORDER BY timestamp,digest').all(pool).map(r=>JSON.parse(r.payload));}
   tx(fn) {this.db.exec('BEGIN IMMEDIATE');try {const result=fn();this.db.exec('COMMIT');return result;}catch(e){this.db.exec('ROLLBACK');throw e;}}
   close(){this.db.close();}
   reserve(kind,subject,now,{dailyLimit,minIntervalMs}){
-    if(!['discover','refresh'].includes(kind)||typeof subject!=='string'||!Number.isSafeInteger(dailyLimit)||dailyLimit<1||dailyLimit>100000||!Number.isSafeInteger(minIntervalMs)||minIntervalMs<1000)throw new Error('Invalid request budget');
+    if(!['discover','refresh','historical'].includes(kind)||typeof subject!=='string'||!Number.isSafeInteger(dailyLimit)||dailyLimit<1||dailyLimit>100000||!Number.isSafeInteger(minIntervalMs)||minIntervalMs<1000)throw new Error('Invalid request budget');
     const at=iso(now),day=at.slice(0,10);
     return this.tx(()=>{
       const cooldown=this.db.prepare("SELECT value FROM state WHERE key='cooldown'").get()?.value;
@@ -36,7 +59,7 @@ export class Store {
     if(snapshot.source!=='coingecko'||snapshot.network!=='solana'||!Array.isArray(snapshot.pools)||!Number.isSafeInteger(snapshot.received)||!Number.isSafeInteger(snapshot.rejected)||snapshot.received!==snapshot.rejected+snapshot.pools.length||snapshot.rejected<0)throw new Error('Invalid normalized snapshot');
     return this.tx(()=>{
       const attempt=this.db.prepare("SELECT * FROM attempts WHERE id=? AND outcome='pending'").get(id);
-      if(!attempt||snapshot.observedAt<attempt.started||snapshot.observedAt>iso(now))throw new Error('Invalid observation time or attempt');
+      if(!attempt||attempt.kind==='historical'||snapshot.observedAt<attempt.started||snapshot.observedAt>iso(now))throw new Error('Invalid observation time or attempt');
       if(attempt.kind==='refresh'&&(snapshot.pools.length!==1||snapshot.pools[0].pool!==attempt.subject))throw new Error('Refresh identity mismatch');
       for(const p of snapshot.pools){
         if(p.network!=='solana'||p.observedAt!==snapshot.observedAt||!address.test(p.pool)||!address.test(p.baseMint)||!address.test(p.quoteMint))throw new Error('Invalid pool identity');
