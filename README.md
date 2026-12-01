@@ -20,3 +20,6 @@ See [architecture](docs/architecture.md), [methodology](docs/methodology.md) and
 
 ## BASH 01 — persistent collection candidate
 See [persistence and operational limitations](docs/persistence.md). Node 22.16+ required. No live collector has been activated.
+
+## BASH 02 — lifecycle research
+See [methodology v0.2](docs/lifecycle.md). Run `npm test` locally while hosted CI is unavailable. No live data or public reports authorized.
