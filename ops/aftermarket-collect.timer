@@ -1,0 +1,9 @@
+[Unit]
+Description=AFTERMARKET governed collection schedule
+[Timer]
+OnCalendar=hourly
+Persistent=false
+RandomizedDelaySec=120
+Unit=aftermarket-collect.service
+[Install]
+WantedBy=timers.target
