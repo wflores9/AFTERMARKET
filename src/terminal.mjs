@@ -4,6 +4,7 @@ import {readHistories} from './atlas.mjs';
 import {AccessStore,entitlement} from './access.mjs';
 import {accountRoute,accountContext} from './account-http.mjs';
 import {researchParams,researchResponse} from './research-api.mjs';
+import {readResearch} from './postgres-research.mjs';
 import {limiter} from './abuse.mjs';
 const assets=new Map([
   ['/', ['index.html','text/html; charset=utf-8']],
@@ -14,7 +15,7 @@ const assets=new Map([
   ['/terminal.css',['terminal.css','text/css; charset=utf-8']],
   ['/terminal.js',['terminal.js','text/javascript; charset=utf-8']]
 ]);
-export function terminalHandler({database='data/market.sqlite',clock=Date.now,accessStore=null,demo=false,policy=Object.freeze({beta:true,commercialEnabled:false,exportRights:false})}={}){
+export function terminalHandler({database='data/market.sqlite',clock=Date.now,accessStore=null,researchClient=null,historyAuthorized=false,demo=false,policy=Object.freeze({beta:true,commercialEnabled:false,exportRights:false})}={}){
   const allow=limiter({limit:60,clock}),allowSignIn=limiter({limit:8,clock});
   return async (req,res)=>{
     const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'self'; img-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"};
@@ -28,6 +29,13 @@ export function terminalHandler({database='data/market.sqlite',clock=Date.now,ac
       if(url.pathname.startsWith('/api/')&&(!allow(key)||url.pathname==='/api/account/sign-in'&&!allowSignIn(key)))return json(429,{error:'request limit reached'},{'Retry-After':'60'});
       if(['/api/account','/api/account/sign-in','/api/account/sign-out'].includes(url.pathname))return await accountRoute(req,url,{store:accessStore,policy,clock,json});
       if(req.method!=='GET')return json(405,{error:'method not allowed'});
+      if(url.pathname==='/api/historical-evidence'){
+        if(demo||!historyAuthorized||!researchClient)return json(503,{state:'unavailable'});
+        if(!entitlement(accountContext(accessStore,req,clock()),'replay',policy))return json(403,{error:'research unavailable for this plan'});
+        const pool=url.searchParams.get('pool'),cutoff=Number(url.searchParams.get('cutoff'));
+        if(!pool||!url.searchParams.has('cutoff')||!Number.isSafeInteger(cutoff)||cutoff<0||cutoff>clock())return json(400,{error:'invalid scope'});
+        return json(200,await readResearch(researchClient,{pool,cutoff,knowledgeCutoff:cutoff}));
+      }
       if(['/api/atlas','/api/autopsy','/api/studio','/api/intelligence'].includes(url.pathname)){
         let params;try{params=researchParams(url,{now:clock(),demo});}catch{return json(400,{error:'invalid research query'});}
         if((url.pathname!=='/api/atlas'||url.searchParams.has('asOf'))&&!entitlement(accountContext(accessStore,req,clock()),'replay',policy))return json(403,{error:'research unavailable for this plan'});
