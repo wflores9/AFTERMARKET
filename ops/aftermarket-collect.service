@@ -1,0 +1,16 @@
+[Unit]
+Description=AFTERMARKET governed market collection
+[Service]
+Type=oneshot
+User=aftermarket
+Group=aftermarket
+WorkingDirectory=/opt/aftermarket
+EnvironmentFile=/etc/aftermarket/collector.env
+ExecStart=/usr/bin/node /opt/aftermarket/src/collect-cli.mjs
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/opt/aftermarket/data
+TimeoutStartSec=300
