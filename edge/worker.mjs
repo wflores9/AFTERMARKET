@@ -24,7 +24,7 @@ export function edgeHandler({load=liveHistories,clock=Date.now}={}){
     // ingress, and live data gates are activated. Never fall back to fixtures.
     const live=env.AM_DATASET_MODE==='observed'&&env.AM_OBSERVED_DATA_AUTHORIZED==='yes'&&env.AM_REDISTRIBUTION_AUTHORIZED==='yes'&&!!env.MARKET_READ?.connectionString&&env.AM_PRIVATE_RESEARCH_AUTHORIZED==='yes'&&typeof env.AM_RESEARCH_TOKEN==='string'&&typeof env.RESEARCH_LIMIT?.limit==='function';
     if(url.pathname==='/api/account')return json(200,{signedIn:false,plan:'explorer',billingEnabled:false,commercialEnabled:false,features:{atlas:demo,replay:demo,export:false,api:false},accountAvailable:false});
-    if(['/api/atlas','/api/autopsy','/api/studio'].includes(url.pathname)){
+    if(['/api/atlas','/api/autopsy','/api/studio','/api/intelligence'].includes(url.pathname)){
       if(!demo&&!live)return json(503,{state:'no-dataset',error:'Production data service not authorized'});
       let params;try{params=researchParams(url,{now:clock(),demo});}catch{return json(400,{error:'invalid research query'});}
       // A separate private operator API; never grants guest/browser access.

@@ -28,7 +28,7 @@ export function terminalHandler({database='data/market.sqlite',clock=Date.now,ac
       if(url.pathname.startsWith('/api/')&&(!allow(key)||url.pathname==='/api/account/sign-in'&&!allowSignIn(key)))return json(429,{error:'request limit reached'},{'Retry-After':'60'});
       if(['/api/account','/api/account/sign-in','/api/account/sign-out'].includes(url.pathname))return await accountRoute(req,url,{store:accessStore,policy,clock,json});
       if(req.method!=='GET')return json(405,{error:'method not allowed'});
-      if(['/api/atlas','/api/autopsy','/api/studio'].includes(url.pathname)){
+      if(['/api/atlas','/api/autopsy','/api/studio','/api/intelligence'].includes(url.pathname)){
         let params;try{params=researchParams(url,{now:clock(),demo});}catch{return json(400,{error:'invalid research query'});}
         if((url.pathname!=='/api/atlas'||url.searchParams.has('asOf'))&&!entitlement(accountContext(accessStore,req,clock()),'replay',policy))return json(403,{error:'research unavailable for this plan'});
         if(!demo&&!existsSync(database))return json(503,{state:'no-dataset',error:'No authorized market database is available.'});

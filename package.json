@@ -16,7 +16,8 @@
     "advanced": "node src/advanced-cli.mjs",
     "demo": "node src/terminal-cli.mjs --demo",
     "qualify": "node scripts/qualify.mjs",
-    "import:postgres": "node src/postgres-import-cli.mjs"
+    "import:postgres": "node src/postgres-import-cli.mjs",
+    "ledger": "node src/ledger-cli.mjs"
   },
   "dependencies": {
     "pg": "8.23.1"

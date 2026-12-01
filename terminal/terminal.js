@@ -131,3 +131,25 @@ function renderAgeProfile(group,measure,selectedDay){
   }
   out.append(researchTable(['Age','Measurement','Coverage','Mature pools'],cells.map(c=>['D'+c.day,c.mature===0?'Not mature':percent(c[measure]),percent(coverage(c,measure)),c.mature])));
 }
+
+let intelReport=null;
+$('intel-form').addEventListener('submit',()=>{intelReport=null;$('intel-download').hidden=true;});
+function renderIntelligence(out,data){
+ const r=data.report;intelReport=r;out.replaceChildren();modeLabel(out,data);
+ const o=r.observatory;
+ out.append(metricGrid([['Discovered pools',o.discoveredPools],['Attributed pools',o.attributedPools],['Attribution coverage',percent(o.attributionCoveragePct)],['Comparison age',r.horizonDays+' days']]),el('p',o.scope));
+ const groupRows=groups=>groups.map(g=>[JSON.parse(g.name).map(x=>x??'Unattributed / unknown').join(' / '),g.mature,percent(g.observedActivePct),percent(g.activityCoveragePct),percent(g.medianRetentionPct),percent(g.retentionCoveragePct)]);
+ out.append(el('h3','Lifecycle Observatory / DEX cohorts'),researchTable(['Venue / cohort','Mature','Active','Coverage','Median retention','Retention coverage'],groupRows(o.byVenue)));
+ out.append(el('h3','Launchpad Intelligence / attributed cohorts'),researchTable(['Launchpad / cohort','Mature','Active','Coverage','Median retention','Retention coverage'],groupRows(o.byLaunchpad)));
+ if(o.attributedPools===0)out.append(el('p','No reviewed launchpad attribution available. DEX identity is not launchpad provenance.'));
+ if(r.marketFingerprint){
+  const f=r.marketFingerprint;out.append(el('h3','Market Fingerprint'),el('p',f.scope),researchTable(['Age','Retention','Activity','Endpoint'],f.checkpoints.map(c=>['D'+c.day,c.mature?percent(c.retentionPct):'Not mature',c.mature?c.activity:'Not mature',c.observationAt??'—'])));
+  const v=f.resilience;out.append(el('h3','Liquidity Resilience'),metricGrid([['Observed recoveries',v.recovered],['Episodes',v.episodes.length],['Gaps',v.gaps],['Missing samples',v.missing]]),el('p',v.scope),researchTable(['Peak','Detected decline','State','Recovery'],v.episodes.map(e=>[usd(e.peakUsd),e.firstDeclineAt,e.state,e.recoveryAt??'—'])));
+ }
+ if(r.comparables){const c=r.comparables;out.append(el('h3','Comparable Markets'),el('p',c.state));if(c.rule)out.append(el('p','Same venue, quote mint and initial liquidity band; creation within ±7 days; unique peer base mints. Minimum five measured peers for percentile.'));if(c.target)out.append(metricGrid([['Eligible peers',c.pools],['Measured retention peers',c.retentionN],['Peer median',percent(c.medianRetentionPct)],['Target percentile',percent(c.percentile)]]));}
+ out.append(el('h3','Research Ledger'),el('p','Historical cutoff: '+r.asOf),el('p','Dataset SHA-256'),el('code',r.datasetSha256,'fingerprint'),el('p','Report SHA-256'),el('code',r.reportSha256,'fingerprint'));
+ $('intel-download').hidden=r.datasetMode!=='synthetic-demo';
+}
+researchForm('intel-form','intel-result','/api/intelligence',()=>{const p={days:$('intel-days').value};if($('intel-pool').value.trim())p.pool=$('intel-pool').value.trim();return p;},renderIntelligence);
+$('demo-example').addEventListener('click',()=>{if(demo)$('intel-pool').value=demo.demoPool;});
+$('intel-download').addEventListener('click',()=>{if(!intelReport||intelReport.datasetMode!=='synthetic-demo')return;const url=URL.createObjectURL(new Blob([JSON.stringify(intelReport,null,2)+'\\n'],{type:'application/json'}));const a=el('a');a.href=url;a.download='aftermarket-synthetic-research.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});

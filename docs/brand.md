@@ -1,5 +1,5 @@
 # AFTERMARKET — identity standard / RC 02
-Status: working product identity, pending founder visual approval and legal name clearance. No trademark availability claim.
+Status: founder-approved RC 02 visual identity, locked December 1, 2026. Legal name clearance remains pending. No trademark availability claim.
 
 ## Position
 AFTERMARKET is a Solana-first digital asset research terminal. It helps researchers compare observed pool lifecycles at equivalent ages and inspect the evidence behind a measurement. It is not an exchange, screener, trading signal, safety rating or custody service. No market-first claim.
@@ -10,9 +10,9 @@ Research promise: Evidence before conclusions.
 Tone: precise, restrained, investigative. Prefer observed, measured, unavailable and not mature. Avoid guarantees, hype, scam classifications or unsupported project survival claims.
 
 ## Identity system
-The working mark is a segmented A: separated angular forms with an oxide-colored threshold. It represents a before/after observation boundary rather than a price prediction or directional trade signal. Use the standalone vector for compact identity; use the wordmark plus mark for the application masthead. Preserve proportions; clear space at least one quarter of mark width. No gradients, shadows, glow or provider logos integrated into the mark.
+The approved mark is a segmented A: separated angular forms with an oxide-colored threshold. It represents a before/after observation boundary rather than a price prediction or directional trade signal. Use the standalone vector for compact identity; use the wordmark plus mark for the application masthead. Preserve proportions; clear space at least one quarter of mark width. No gradients, shadows, glow or provider logos integrated into the mark.
 Assets: terminal/brand-mark.svg (primary), terminal/brand-mark-reversed.svg (dark surfaces), terminal/favicon.svg (compact application icon).
-The wordmark is currently typeset in the interface rather than a custom outlined vector. A final custom wordmark, export suite and formal visual clearance are separate design work.
+The wordmark is currently typeset in the interface rather than a custom outlined vector. Custom outlined wordmark and export suite are optional future deliverables; do not change the approved identity without founder authorization.
 
 ## Palette
 - Paper #F3F0E7 — dominant surface
