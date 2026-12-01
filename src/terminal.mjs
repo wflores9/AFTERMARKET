@@ -7,13 +7,17 @@ import {researchParams,researchResponse} from './research-api.mjs';
 import {limiter} from './abuse.mjs';
 const assets=new Map([
   ['/', ['index.html','text/html; charset=utf-8']],
+  ['/about',['about.html','text/html; charset=utf-8']],
+  ['/brand-mark.svg',['brand-mark.svg','image/svg+xml']],
+  ['/brand-mark-reversed.svg',['brand-mark-reversed.svg','image/svg+xml']],
+  ['/favicon.svg',['favicon.svg','image/svg+xml']],
   ['/terminal.css',['terminal.css','text/css; charset=utf-8']],
   ['/terminal.js',['terminal.js','text/javascript; charset=utf-8']]
 ]);
 export function terminalHandler({database='data/market.sqlite',clock=Date.now,accessStore=null,demo=false,policy=Object.freeze({beta:true,commercialEnabled:false,exportRights:false})}={}){
   const allow=limiter({limit:60,clock}),allowSignIn=limiter({limit:8,clock});
   return async (req,res)=>{
-    const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"};
+    const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'self'; img-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"};
     function send(status,type,body,extra={}){res.writeHead(status,{...headers,'Content-Type':type,...extra});res.end(body);}
     const json=(status,body,extra)=>send(status,'application/json; charset=utf-8',JSON.stringify(body),extra);
     if(typeof req.url!=='string'||req.url.length>512||!req.url.startsWith('/')||req.url.startsWith('//'))return json(400,{error:'invalid path'});

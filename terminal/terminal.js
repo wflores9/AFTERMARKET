@@ -8,20 +8,24 @@ function coverage(c,m){return m==='medianRetentionPct'||m==='retentionCoveragePc
 function inspect(group,c){
   const m=$('measure').value,e=$('evidence');
   e.replaceChildren(el('p','03 / EVIDENCE DESK','eyebrow'),el('h2',measureNames[m]+' / D'+c.day),el('p',group.key.join(' / ')),el('p','Value: '+percent(c[m])+' · Coverage: '+percent(coverage(c,m))),el('p','Discovered pools: '+c.total+' · Mature: '+c.mature+' · Not mature: '+c.notMature),el('p','Observed active: '+c.active+' · Inactive: '+c.inactive+' · Unknown activity: '+c.unknown),el('small','Cutoff: '+result.asOf+' · '+result.methodology+' · Descriptive pool observations, not investment advice.'));
+  renderAgeProfile(group,m,c.day);
 }
 function render(){
   const tbody=$('matrix').tBodies[0];tbody.replaceChildren();$('matches').replaceChildren();
-  if(!result)return;
+  if(!result){$('matrix-count').textContent='';return;}
   const m=$('measure').value;
-  for(const g of result.groups){
+  const filter=$('cohort-filter').value.trim().toLowerCase();
+  const groups=result.groups.filter(g=>g.key.map(v=>v??'unknown').join(' ').toLowerCase().includes(filter));
+  $('matrix-count').textContent=groups.length+' of '+result.groups.length+' cohorts';
+  for(const g of groups){
     const tr=el('tr');tr.append(el('td',g.key.map(x=>x??'Unknown venue').join(' / ')));
     for(const c of g.cells){
       const td=el('td'),b=el('button');b.type='button';const state=c.mature===0?'immature':c[m]===null?'missing':'measured';
       td.dataset.state=state;b.append(el('span',state==='immature'?'○':percent(c[m]),'value'),el('span',state==='immature'?'Not mature':percent(coverage(c,m))+' coverage · n='+c.mature,'cell-meta'));
-      b.addEventListener('click',()=>inspect(g,c));td.append(b);tr.append(td);
+      b.setAttribute('aria-label',g.key.join(' / ')+' Day '+c.day+' '+state+' '+percent(c[m]));b.addEventListener('click',()=>inspect(g,c));td.append(b);tr.append(td);
     }tbody.append(tr);
   }
-  if(!result.groups.length){const tr=el('tr'),td=el('td','No observed pools at this cutoff.');td.colSpan=6;tr.append(td);tbody.append(tr);}
+  if(!groups.length){const tr=el('tr'),td=el('td','No cohorts match the current dataset and filter.');td.colSpan=6;tr.append(td);tbody.append(tr);}
   for(const match of result.matches){
     const a=el('article');a.append(el('strong',match.pool),el('p','Venue: '+(match.dex??'Unknown')+' · quote: '+match.quoteMint));
     a.append(el('p',match.ages.map(c=>'D'+c.horizonDays+' '+(c.mature?percent(c.retention):'not mature')).join(' | ')));$('matches').append(a);
@@ -29,17 +33,18 @@ function render(){
   if(result.searchMint&&!result.matches.length)$('matches').append(el('p','No matching pools in the observed dataset at this cutoff.'));
 }
 async function load(){
-  const id=++request;result=null;render();$('evidence').replaceChildren(el('h2','Inspect a measurement'),el('p','Select a matrix cell after loading a dataset.'));
+  const id=++request;result=null;$('dataset-summary').hidden=true;$('age-profile').replaceChildren();render();$('evidence').replaceChildren(el('h2','Inspect a measurement'),el('p','Select a matrix cell after loading a dataset.'));
   $('status').textContent='Loading research dataset…';$('scope').textContent='Discovered pools only';
   try{
     const query=new URLSearchParams();if($('cutoff').value)query.set('asOf',new Date($('cutoff').value+'T23:59:59.999Z').toISOString());if($('mint').value.trim())query.set('mint',$('mint').value.trim());
     const response=await fetch('/api/atlas?'+query);const data=await response.json();if(id!==request)return;
     if(!response.ok){$('status').textContent=data.error??'Dataset unavailable.';return;}
-    result=data;demo=data.datasetMode==='synthetic-demo'?data:null;$('demo-notice').hidden=!demo;$('edition-stamp').textContent=demo?'SYNTHETIC DEMO':'RESEARCH PREVIEW';$('scope').textContent=data.scope;$('status').textContent=data.poolCount+' observed pools · '+data.observationCount+' observations · As of '+data.asOf;render();
+    result=data;renderDatasetSummary(data);demo=data.datasetMode==='synthetic-demo'?data:null;$('demo-notice').hidden=!demo;$('edition-stamp').textContent=demo?'SYNTHETIC DEMO':'RESEARCH PREVIEW';$('scope').textContent=data.scope;$('status').textContent=data.poolCount+' observed pools · '+data.observationCount+' observations · As of '+data.asOf;render();
   }catch{if(id===request)$('status').textContent='Research service unavailable.';}
 }
 $('controls').addEventListener('submit',e=>{e.preventDefault();load();});
-$('measure').addEventListener('change',()=>{$('evidence').replaceChildren(el('h2','Inspect a measurement'),el('p','Select a matrix cell.'));render();});
+$('measure').addEventListener('change',()=>{$('evidence').replaceChildren(el('h2','Inspect a measurement'),el('p','Select a matrix cell.'));$('age-profile').replaceChildren();render();});
+$('cohort-filter').addEventListener('input',()=>{render();});
 load();
 
 async function accountStatus(){
@@ -67,7 +72,7 @@ function researchForm(form,output,path,params,show){
   });
 }
 researchForm('autopsy-form','autopsy-result','/api/autopsy',()=>({pool:$('autopsy-pool').value.trim()}),renderAutopsy);
-researchForm('studio-form','studio-result','/api/studio',()=>{const p={days:$('studio-days').value};if($('studio-venue').value.trim())p.venue=$('studio-venue').value.trim();if($('studio-band').value)p.band=$('studio-band').value;return p;},renderStudio);
+researchForm('studio-form','studio-result','/api/studio',()=>{const p={days:$('studio-days').value};if($('studio-venue').value.trim())p.venue=$('studio-venue').value.trim();if($('studio-band').value)p.band=$('studio-band').value;if($('studio-quote').value.trim())p.quoteMint=$('studio-quote').value.trim();return p;},renderStudio);
 
 const usd=n=>typeof n==='number'&&Number.isFinite(n)?n.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2}):'—';
 function metricGrid(items){const grid=el('div',undefined,'research-metrics');for(const [name,value] of items){const item=el('div',undefined,'research-metric');item.append(el('small',name),el('strong',value));grid.append(item);}return grid;}
@@ -90,7 +95,7 @@ function renderAutopsy(out,d){
 }
 function renderStudio(out,d){
   out.replaceChildren();modeLabel(out,d);out.append(metricGrid([['Reference sample',d.universePools],['Selected pools',d.report.discoveredPools],['Age',d.report.horizonDays+' days'],['Cohorts',d.report.cohorts.length]]));
-  out.append(el('p',d.scope));out.append(researchTable(['Cohort','Mature','Activity','Coverage','Median retention','Retention coverage'],d.report.cohorts.map(c=>[c.key.map(x=>x??'Unknown').join(' / '),c.mature,percent(c.observedActivePct),percent(c.activityCoveragePct),percent(c.medianRetentionPct),percent(c.retentionCoveragePct)])));
+  out.append(el('p','Cutoff: '+d.parameters.asOf+' · '+d.scope));out.append(researchTable(['Cohort','Mature','Activity','Coverage','Median retention','Retention coverage'],d.report.cohorts.map(c=>[c.key.map(x=>x??'Unknown').join(' / '),c.mature,percent(c.observedActivePct),percent(c.activityCoveragePct),percent(c.medianRetentionPct),percent(c.retentionCoveragePct)])));
   for(const [name,value] of [['Dataset SHA-256',d.datasetSha256],['Report SHA-256',d.reportSha256]])out.append(el('p',name),el('code',value,'fingerprint'));
 }
 $('demo-example').addEventListener('click',()=>{if(!demo)return;$('autopsy-pool').value=demo.demoPool;$('mint').value=demo.demoMint;$('cutoff').value=demo.demoCutoff.slice(0,10);$('autopsy-form').requestSubmit();load();});
@@ -102,3 +107,27 @@ $('quote-file').addEventListener('change',async()=>{
     out.append(el('p','LOCAL IMPORT — unverified operator report. Atomic units, not USD. No file uploaded.','demo-label'),el('p',String(d.inputMint)+' → '+String(d.outputMint)),researchTable(['Input units','Output units','State','Observed UTC'],d.quotes.map(q=>[q.amount,q.outAmount??'—',q.state,q.observedAt??'—'])));
   }catch{out.textContent='Invalid or unsupported quote report.';}
 });
+
+function renderDatasetSummary(data){
+  const s=$('dataset-summary');s.replaceChildren(metricGrid([['Dataset',data.datasetMode==='synthetic-demo'?'Synthetic demo':'Observed'],['Discovered pools',data.poolCount],['Observations',data.observationCount],['Cohort groups',data.groups.length]]));s.hidden=false;
+}
+function renderAgeProfile(group,measure,selectedDay){
+  const out=$('age-profile');out.replaceChildren();
+  out.append(el('p','EVIDENCE / AGE PROFILE','eyebrow'),el('h3',measureNames[measure]),el('p',group.key.map(x=>x??'Unknown').join(' / ')));
+  if(result?.datasetMode==='synthetic-demo')out.append(el('small','SYNTHETIC DATA — demonstration only','demo-label'));
+  const cells=group.cells;const points=cells.filter(c=>c.mature>0&&typeof c[measure]==='number'&&Number.isFinite(c[measure]));
+  if(points.length){
+    const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 720 200');svg.setAttribute('role','img');svg.setAttribute('aria-label',measureNames[measure]+' at observed pool ages; missing ages are not interpolated');svg.classList.add('research-chart');
+    const max=Math.max(100,...points.map(c=>c[measure])),x=d=>44+(d-1)*640/29,y=v=>164-140*v/max;
+    for(const fraction of [0,.25,.5,.75,1]){
+      const l=document.createElementNS(ns,'line');l.setAttribute('x1','44');l.setAttribute('x2','684');l.setAttribute('y1',String(y(max*fraction)));l.setAttribute('y2',String(y(max*fraction)));l.classList.add('chart-grid');svg.append(l);
+    }
+    for(const c of cells){
+      const label=document.createElementNS(ns,'text');label.setAttribute('x',String(x(c.day)));label.setAttribute('y','188');label.setAttribute('text-anchor','middle');label.textContent='D'+c.day;svg.append(label);
+      if(!points.includes(c))continue;
+      const circle=document.createElementNS(ns,'circle');circle.setAttribute('cx',String(x(c.day)));circle.setAttribute('cy',String(y(c[measure])));circle.setAttribute('r',c.day===selectedDay?'7':'5');if(c.day===selectedDay)circle.classList.add('selected-point');const t=document.createElementNS(ns,'title');t.textContent='Day '+c.day+': '+percent(c[measure])+' · '+percent(coverage(c,measure))+' coverage';circle.append(t);svg.append(circle);
+    }
+    out.append(svg,el('small','Scale 0%–'+percent(max)+' · points only · horizontal axis is pool age.'));
+  }
+  out.append(researchTable(['Age','Measurement','Coverage','Mature pools'],cells.map(c=>['D'+c.day,c.mature===0?'Not mature':percent(c[measure]),percent(coverage(c,measure)),c.mature])));
+}

@@ -1,7 +1,7 @@
 import {timingSafeEqual} from 'node:crypto';
 import {researchParams,researchResponse} from '../src/research-api.mjs';
 import {postgresHistories} from '../src/postgres-read.mjs';
-const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'","Permissions-Policy":"camera=(), microphone=(), geolocation=()"};
+const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'self'; img-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'","Permissions-Policy":"camera=(), microphone=(), geolocation=()"};
 const json=(status,body)=>new Response(JSON.stringify(body),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
 async function liveHistories(env,opts){
   const {Client}=await import('pg');
@@ -34,9 +34,10 @@ export function edgeHandler({load=liveHistories,clock=Date.now}={}){
         return json(200,await researchResponse(url.pathname,params,{demo,load:opts=>load(env,opts)}));}
       catch{return json(503,{error:'Research service unavailable'});}
     }
-    if(!['/','/terminal.css','/terminal.js'].includes(url.pathname))return json(404,{error:'not found'});
+    if(!['/','/about','/brand-mark.svg','/brand-mark-reversed.svg','/favicon.svg','/terminal.css','/terminal.js'].includes(url.pathname))return json(404,{error:'not found'});
     if(!env.ASSETS)return json(503,{error:'Assets unavailable'});
-    const r=await env.ASSETS.fetch(request);
+    const assetRequest=url.pathname==='/about'?new Request(new URL('/about.html',request.url),{method:'GET'}):request;
+    const r=await env.ASSETS.fetch(assetRequest);
     const out=new Headers(r.headers);for(const [k,v] of Object.entries(headers))out.set(k,v);
     return new Response(r.body,{status:r.status,headers:out});
   };
