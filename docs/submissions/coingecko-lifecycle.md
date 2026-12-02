@@ -32,3 +32,9 @@ Use Node 22.16–22.x, npm ci --ignore-scripts and npm run demo. Open http://127
 - **2:35–3:00** · Show the record fingerprint and repository instructions. State what is synthetic and what needs approved live evidence before an entry.
 
 Founder-authorized clarification still needed on shared-repository use across the two events, whether the dated feature is sufficiently distinct for the existing-project rule, the exact submission cutoff displayed in the portal, regional eligibility, what real evidence a working demo needs and the scope of approved data display. The official track requires core CoinGecko use and meaningful Solana use. [Long Tail event](https://superteam.fun/earn/hackathon/long-tail) · [Track rules](https://superteam.fun/earn/listing/long-tail-analytics-data-and-media-with-coingecko-data)
+
+## Submission description
+
+AFTERMARKET uses CoinGecko onchain pool and OHLCV data to investigate Solana token lifecycle and launchpad survival, subject to approved data access. The terminal shows what can be supported by pool history, treats incomplete cohorts explicitly and leaves missing attribution and holder retention unavailable. The public rehearsal uses labeled synthetic fixtures.
+
+Use the isolated RC 05-B demo profile for rehearsal. The candidate browser evidence includes desktop, tablet and mobile captures. Obtain approval for eligibility, publication and any demonstration with provider data before submission.

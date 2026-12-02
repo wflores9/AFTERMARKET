@@ -29,3 +29,9 @@ Use Node 22.16–22.x, run npm ci --ignore-scripts and npm run demo, open http:/
 - **2:50–3:00** · Close with the reproducible fingerprint and the provider scope. State exactly which evidence is available in the demonstration.
 
 Pending founder-authorized organizer questions are whether shared repository reuse is eligible across the two events, whether a labeled offline rehearsal can accompany private real-evidence verification, and what evidence is required from an existing project. The event lists December 8, 2026 at 4 p.m. ET. [Official timeline and eligibility](https://hackathons.solana.com/hackathons/perps-and-prediction-markets)
+
+## Submission description
+
+AFTERMARKET connects perpetual funding, spot–perp basis, open interest, depth, liquidation evidence and prediction-market implied prices in one research terminal. The Market Dislocation Engine exposes time alignment, cutoffs and methodology alongside reproducible research fingerprints. The public rehearsal uses labeled synthetic fixtures.
+
+Use the isolated RC 05-B demo profile for rehearsal. The candidate browser evidence includes desktop, tablet and mobile captures. Obtain approval for eligibility, publication and any demonstration with provider data before submission.

@@ -181,3 +181,26 @@ test('derivative upgrade, least privilege, integrity, isolation and verified rec
     });
   }finally{await rm(work,{recursive:true,force:true});await rm(backups,{recursive:true,force:true});}
 });
+
+test('staging preflight rejects a reader with write access',async()=>{
+  const work=await mkdtemp(join(tmpdir(),'am-qual-stage-'));
+  try{
+    await withIsolatedPostgres(work,async({env,tool})=>{
+      const psql=(database,...args)=>tool('psql',['-X','-v','ON_ERROR_STOP=1','-d',database,...args]);
+      const database='aftermarket_sol_staging';
+      psql(env.PGDATABASE,'-c','CREATE DATABASE aftermarket_sol_staging');
+      const db=new Pool({host:env.PGHOST,user:env.PGUSER,database});
+      try{
+        const client=await db.connect();
+        try{await migrate(client);}finally{client.release();}
+        await db.query("CREATE ROLE stage_reader LOGIN NOINHERIT; INSERT INTO aftermarket.dataset_scope(scope) VALUES ('solana-competition')");
+        await db.query('REVOKE CONNECT ON DATABASE aftermarket_sol_staging FROM PUBLIC; GRANT CONNECT ON DATABASE aftermarket_sol_staging TO stage_reader');
+        await db.query('GRANT USAGE ON SCHEMA aftermarket TO stage_reader; GRANT SELECT ON aftermarket.dataset_scope, aftermarket.observations, aftermarket.derivative_evidence TO stage_reader');
+        const verify=()=>psql(database,'-v','expected_scope=solana-competition','-v','read_role=stage_reader','-f','ops/neon-staging.sql');
+        verify();
+        await db.query('GRANT UPDATE ON aftermarket.observations TO stage_reader');
+        assert.throws(verify);
+      }finally{await db.end();}
+    });
+  }finally{await rm(work,{recursive:true,force:true});}
+});

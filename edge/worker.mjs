@@ -15,6 +15,10 @@ export function edgeHandler({load=liveHistories,clock=Date.now}={}){
     if(env?.AM_PREVIEW_AUTHORIZED!=='yes')return json(503,{error:'Preview disabled'});
     if(request.method!=='GET')return json(405,{error:'method not allowed'});
     const demo=env.AM_DATASET_MODE==='synthetic-demo';
+    const publicDemo=env.AM_PUBLIC_DEMO_ONLY==='yes';
+    if(publicDemo&&(!demo||env.MARKET_READ||env.AM_RESEARCH_TOKEN||env.AM_RETENTION_POLICY||
+      env.AM_OBSERVED_DATA_AUTHORIZED!=='no'||env.AM_PRIVATE_RESEARCH_AUTHORIZED!=='no'||
+      typeof env.DEMO_LIMIT?.limit!=='function'))return json(503,{error:'Synthetic profile misconfigured'});
     // Observed data is intentionally inaccessible until separate rights, private
     // ingress, and live data gates are activated. Never fall back to fixtures.
     let rights;
@@ -28,6 +32,11 @@ export function edgeHandler({load=liveHistories,clock=Date.now}={}){
       // A separate private operator API; never grants guest/browser access.
       if(live&&!demo&&!operatorAuthorized(request.headers.get('Authorization'),env.AM_RESEARCH_TOKEN))return json(403,{error:'Private research access required'});
       try{
+        if(publicDemo){
+          const ip=request.headers.get('CF-Connecting-IP')??'';
+          const key=/^[0-9a-f:.]{3,45}$/i.test(ip)?ip:'anonymous';
+          if(!(await env.DEMO_LIMIT.limit({key})).success)return json(429,{error:'Research limit reached'});
+        }
         if(live&&!demo&&!(await env.RESEARCH_LIMIT.limit({key:'aftermarket-operator'})).success)return json(429,{error:'Research limit reached'});
         let deadline;
         const response=await researchResponse(url.pathname,params,{demo,load:async opts=>{

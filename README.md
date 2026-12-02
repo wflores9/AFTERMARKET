@@ -2,25 +2,34 @@
 
 **Beyond the launch.**
 
-A Solana-native research platform for market lifecycle, liquidity resilience, cohort comparisons and evidence provenance.
+AFTERMARKET is a Solana research terminal for examining how pools age and how markets diverge. Every research view makes its evidence, time cutoffs, and missing inputs visible.
 
-## RC 04.6
+## Run the competition demonstration
 
-Node.js 22.16 or later in the 22.x series is required. The terminal supports isolated synthetic demonstrations and private observed research. CoinGecko collection, PostgreSQL and Cloudflare activation follow separate authorization and retention gates.
+Requires Node.js 22.16 or later within 22.x and npm. From the repository root:
 
-Run the synthetic terminal with `npm run demo` and open http://127.0.0.1:4173. The fixture values represent fictional pools. The product overview is at `/about`.
+```sh
+npm ci --ignore-scripts
+npm run demo
+```
 
-See the [data plane](docs/rc04-production-data.md), [data rights and operations](docs/rc04-operations.md), [recovery and qualification](docs/rc04-recovery.md), and [release gates](docs/release-gates.md). Consolidated qualification requires founder authorization and a clean exact commit.
+Open [the local terminal](http://127.0.0.1:4173). The demonstration is synthetic and requires no provider keys, databases, wallets, or external services. All fixture values are fictional.
 
-## RC 04.7 derivatives infrastructure
+- **Lifecycle and launchpad research.** Select **Explore example pool**, then run Intelligence Observatory. The six products are Market Fingerprint, Lifecycle Observatory, Liquidity Resilience, Comparable Markets, Launchpad Intelligence, and Research Ledger.
+- **Derivatives and market dislocation.** Select **Derivatives**, then **Read derivatives**. The six products are Funding Intelligence, Basis Monitor, Liquidation Intelligence, Probability Intelligence, Market Depth, and Stress Lab.
 
-The Derivatives evidence section shows synthetic perpetual and prediction-market fixtures in the local demo. See the [RC 04.7 engineering report](docs/rc047-engineering-report.md) for data contracts, provider scope and qualification.
+## How the data is used
 
-## Competition rehearsal and release assurance
+- **CoinGecko and Solana.** In the separately authorized Long Tail scope, CoinGecko on-chain data supplies Solana pool discovery, reserve liquidity and sampled trade activity. Historical OHLCV has a separate evidence contract. Solana network, pool and mint identity anchor the research. Launchpad attribution requires its own reviewed evidence. Observed CoinGecko views carry linked attribution. [CoinGecko API](https://www.coingecko.com/en/api)
+- **Solana derivatives.** Approved Drift funding records and Jupiter Prediction quotes can be replayed in a separate scope. Live aligned basis, open interest, liquidation coverage, depth and independent settlement remain gated by qualified inputs. Complimentary Long Tail observations and credentials never enter this scope. [Derivatives methodology](docs/rc048-acceptance.md)
 
-Run `npm ci --ignore-scripts` and `npm run demo` with Node 22.16–22.x. The local demo runs at http://127.0.0.1:4173 and uses synthetic fixtures. [.env.example](.env.example) documents the protected settings for separately approved operations.
+## Architecture, qualification, and submission packages
 
-- [Solana derivatives submission draft](docs/submissions/solana-derivatives.md)
-- [CoinGecko lifecycle submission draft](docs/submissions/coingecko-lifecycle.md)
-- [RC 05-A security and acceptance report](docs/rc05a-release-assurance.md)
-- [Provider activation and production runbook](docs/rc05a-activation.md)
+- [Architecture and public-demo boundaries](docs/rc05b-architecture.md)
+- [Staging and activation runbook](docs/rc05b-staging.md)
+- [Publication and licensing review](docs/rc05b-publication.md)
+- [Solana Derivatives Intelligence](docs/submissions/solana-derivatives.md)
+- [CoinGecko Lifecycle Intelligence](docs/submissions/coingecko-lifecycle.md)
+- [Security review](docs/rc05a-release-assurance.md)
+
+For authorized local qualification, install Linux PostgreSQL tools and sandbox-capable Chromium, use a clean checkout, then run `AM_QUALIFICATION_AUTHORIZED=yes npm run qualify -- FULL_COMMIT_SHA`. Screenshots and evidence are written under `data/qualification`. The pipeline uses local fixtures. The checked-in [.env.example](.env.example) identifies settings used only by separately approved operations.

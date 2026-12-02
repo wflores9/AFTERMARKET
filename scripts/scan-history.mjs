@@ -17,17 +17,19 @@ for(const rev of revisions){
 const rules=[
   ['private-key-header',/-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/],
   ['github-token',/\b(?:gh[pousr]_[a-zA-Z0-9]{30,}|github_pat_[a-zA-Z0-9_]{30,})\b/],
+  ['orbitflare-license',/\bORBIT-[A-Z0-9]{6}-[A-Z0-9]{6}-[A-Z0-9]{6}\b/],
   ['aws-access-key',/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/],
   ['service-token',/\b(?:sk-proj-|sk-ant-|xox[baprs]-)[A-Za-z0-9_-]{20,}/],
-  ['dotenv-secret',/^\s*(?:export\s+)?(?:CG_API_KEY|JUP_API_KEY|AM_JUP_PREDICTION_KEY|AM_RESEARCH_TOKEN|AM_BACKUP_HMAC_KEY)\s*=\s*['"]?[A-Za-z0-9_-]{16,}/m],
+  ['dotenv-secret',/^\s*(?:export\s+)?(?:CG_API_KEY|JUP_API_KEY|AM_JUP_PREDICTION_KEY|AM_HELIUS_RPC_KEY|AM_ORBITFLARE_LICENSE_KEY|AM_RESEARCH_TOKEN|AM_BACKUP_HMAC_KEY)\s*=\s*['"]?[A-Za-z0-9_-]{16,}/m],
   ['database-env-secret',/^\s*(?:export\s+)?AM_[A-Z_]+_URL\s*=\s*['"]?postgres(?:ql)?:\/\/[^\s:/]+:[^\s@]+@/m],
-  ['sqlite-binary',/^SQLite format 3\x00/]
+  ['sqlite-binary',/^SQLite format 3\x00/],
+  ['postgres-archive',/^PGDMP/]
 ];
 const findings=[];
 for(const path of paths){
   const file=path.split('/').at(-1);
   if((file.startsWith('.env')&&file!=='.env.example')||file.startsWith('.dev.vars')||
-    /^(?:data|node_modules|\.cloudflare)\//.test(path)||/\.(?:sqlite3?|dump|pgpass|pem|p12|pfx)(?:-wal|-shm)?$/i.test(path)){
+    /(?:^|\/)(?:data|node_modules|\.cloudflare|\.aws|\.codex|\.agents|coverage)\//.test(path)||/\.(?:sqlite3?|dump|pgpass|pem|p12|pfx)(?:-wal|-shm)?$/i.test(path)){
     findings.push({rule:'sensitive-path',path});
   }
 }

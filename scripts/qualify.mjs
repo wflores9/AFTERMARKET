@@ -52,7 +52,8 @@ const pass=syntax.every(Boolean)&&[
   step('isolated PostgreSQL and restore',[...tests,'qualification/postgres.mjs']),
   step('desktop, tablet and mobile browser',[...tests,'qualification/browser.mjs']),
   step('Cloudflare candidate bundle',['node_modules/vite/bin/vite.js','build']),
-  step('local workerd smoke',[...tests,'qualification/worker.mjs'])
+  step('local workerd smoke',[...tests,'qualification/worker.mjs']),
+  step('isolated staging and public Worker profiles',['scripts/qualify-worker-profiles.mjs',offlineFetch])
 ].every(Boolean)&&clean();
 const report={commit:expected,node:process.version,pass,steps,
   scope:'Local source, fixtures, disposable PostgreSQL, browser and build',

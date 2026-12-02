@@ -237,7 +237,7 @@ function renderIntelligence(out,data){
  $('intel-download').hidden=r.datasetMode!=='synthetic-demo';
 }
 researchForm('intel-form','intel-result','/api/intelligence',()=>{const p={days:$('intel-days').value};if($('intel-knowledge').value)p.knowledgeAsOf=new Date($('intel-knowledge').value+'Z').toISOString();if($('intel-pool').value.trim())p.pool=$('intel-pool').value.trim();return p;},renderIntelligence);
-$('demo-example').addEventListener('click',()=>{if(demo)$('intel-pool').value=demo.demoPool;});
+$('demo-example').addEventListener('click',()=>{if(demo){$('intel-pool').value=demo.demoPool;$('autopsy-pool').value=demo.demoPool;}});
 $('intel-download').addEventListener('click',()=>{if(!intelReport||intelReport.datasetMode!=='synthetic-demo')return;const url=URL.createObjectURL(new Blob([JSON.stringify(intelReport,null,2)+'\n'],{type:'application/json'}));const a=el('a');a.href=url;a.download='aftermarket-synthetic-research.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
 
 
