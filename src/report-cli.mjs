@@ -1,7 +1,13 @@
-import {reportFromDatabase} from './report.mjs';
-try{
-  const asOf=process.argv[2]??new Date().toISOString();
-  const horizonDays=Number(process.argv[3]??7);
-  if(!Number.isInteger(horizonDays)||horizonDays<1||horizonDays>90)throw Error('Invalid horizon');
-  console.log(JSON.stringify(reportFromDatabase('data/market.sqlite',{asOf,horizonDays}),null,2));
-}catch{console.error('Report failed: invalid parameters, unavailable database, row limit or inconsistent data');process.exitCode=1;}
+import {DEMO_CUTOFF,demoHistories} from './demo.mjs';
+import {cohortReport} from './lifecycle.mjs';
+
+const [mode,asOf=DEMO_CUTOFF,days='7',...extra]=process.argv.slice(2);
+try {
+  if(mode!=='--demo'||extra.length)throw Error('Observed export is disabled. Use --demo for synthetic fixtures.');
+  if(!/^\d{1,2}$/.test(days)||Number(days)<1||Number(days)>90||
+      !Number.isFinite(Date.parse(asOf))||new Date(asOf).toISOString()!==asOf||asOf>DEMO_CUTOFF)throw Error('Invalid cutoff or horizon.');
+  console.log(JSON.stringify({datasetMode:'synthetic-demo',...cohortReport(demoHistories(),{asOf,horizonDays:Number(days)})},null,2));
+} catch(error) {
+  console.error(error.message);
+  process.exitCode=1;
+}

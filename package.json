@@ -17,14 +17,21 @@
     "demo": "node src/terminal-cli.mjs --demo",
     "qualify": "node scripts/qualify.mjs",
     "import:postgres": "node src/postgres-import-cli.mjs",
-    "ledger": "node src/ledger-cli.mjs"
+    "ledger": "node src/ledger-cli.mjs",
+    "data:ops": "node src/data-ops-cli.mjs",
+    "import:history": "node src/historical-import-cli.mjs",
+    "import:attribution": "node src/attribution-cli.mjs"
   },
   "dependencies": {
     "pg": "8.23.1"
   },
   "devDependencies": {
-    "cf": "1.0.0-rc.1",
     "@cloudflare/vite-plugin": "2.0.0-rc.3",
+    "cf": "1.0.0-rc.1",
+    "playwright-core": "1.56.1",
     "vite": "8.4.0"
+  },
+  "overrides": {
+    "ws": "8.23.0"
   }
 }

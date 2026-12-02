@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {policy,EXPIRY,collectHackathon} from '../src/hackathon-live.mjs';
-const env={AM_HACKATHON_DATA_AUTHORIZED:'yes',AM_DATA_TERMS_REVIEWED:'yes',CG_API_PLAN:'pro',CG_API_KEY:'fixture-only',AM_DAILY_REQUESTS:'20',AM_MIN_INTERVAL_MS:'3000'};
+import {rightsEnv} from './rights-fixture.mjs';
+const env={...rightsEnv,AM_HACKATHON_DATA_AUTHORIZED:'yes',AM_DATA_TERMS_REVIEWED:'yes',CG_API_PLAN:'pro',CG_API_KEY:'fixture-only',AM_DAILY_REQUESTS:'20',AM_MIN_INTERVAL_MS:'3000'};
 test('explicit authorization and conservative budget',()=>{assert.deepEqual(policy(env,EXPIRY-1),{dailyLimit:20,minIntervalMs:3000});});
 test('expiry boundary fails closed',()=>{assert.throws(()=>policy(env,EXPIRY));assert.throws(()=>policy(env,NaN));});
 for(const key of Object.keys(env))test('missing '+key+' fails closed',()=>{const e={...env};delete e[key];assert.throws(()=>policy(e,EXPIRY-1));});

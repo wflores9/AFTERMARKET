@@ -1,4 +1,4 @@
-const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+import {boundedJSON,publicKey} from './provider.mjs';
 export const NETWORK = 'solana';
 export function nonnegative(value) {
   if (typeof value !== 'number' && typeof value !== 'string') return null;
@@ -13,7 +13,7 @@ function count(value) {
 export function normalizePools(payload, observedAt) {
   const time = Date.parse(observedAt);
   if (!Number.isFinite(time) || !Array.isArray(payload?.data)) throw new Error('Invalid pool response or observation time');
-  const pools = new Map();
+  const pools = new Map(), conflicts = new Set();
   let rejected = 0;
   for (const row of payload.data) {
     const a = row?.attributes;
@@ -22,20 +22,30 @@ export function normalizePools(payload, observedAt) {
     const mint = typeof base === 'string' && base.startsWith('solana_') ? base.slice(7) : '';
     const quoteMint = typeof quote === 'string' && quote.startsWith('solana_') ? quote.slice(7) : '';
     const created = Date.parse(a?.pool_created_at);
-    if (row?.type !== 'pool' || !ADDRESS.test(a?.address ?? '') || row.id !== 'solana_'+a.address || !ADDRESS.test(mint) || !ADDRESS.test(quoteMint) || !Number.isFinite(created) || created > time || pools.has(a.address)) {
+    if (row?.type !== 'pool' || !publicKey(a?.address) || row.id !== 'solana_'+a.address || !publicKey(mint) || !publicKey(quoteMint) || !Number.isFinite(created) || created > time) {
       rejected++; continue;
     }
     const buys = count(a.transactions?.h24?.buys);
     const sells = count(a.transactions?.h24?.sells);
-    pools.set(a.address, {
+    const observation = {
       network: NETWORK, pool: a.address, baseMint: mint, quoteMint,
       name: typeof a.name === 'string' ? a.name.slice(0,200) : null,
-      dex: typeof row.relationships?.dex?.data?.id === 'string' ? row.relationships.dex.data.id : null,
+      dex: typeof row.relationships?.dex?.data?.id === 'string' ? row.relationships.dex.data.id.slice(0,120) : null,
       createdAt: new Date(created).toISOString(), observedAt: new Date(time).toISOString(),
       liquidityUsd: nonnegative(a.reserve_in_usd),
       volume24hUsd: nonnegative(a.volume_usd?.h24),
       trades24h: buys === null || sells === null || !Number.isSafeInteger(buys+sells) ? null : buys+sells
-    });
+    };
+    if (conflicts.has(a.address)) {rejected++;continue;}
+    const previous=pools.get(a.address);
+    if(previous){
+      rejected++;
+      if(JSON.stringify(previous)!==JSON.stringify(observation)){
+        pools.delete(a.address);
+        conflicts.add(a.address);
+        rejected++;
+      }
+    }else pools.set(a.address,observation);
   }
   return {source:'coingecko',network:NETWORK,observedAt:new Date(time).toISOString(),received:payload.data.length,rejected,pools:[...pools.values()]};
 }
@@ -47,5 +57,5 @@ export async function discoverPools({apiKey,plan='demo',fetchImpl=fetch}={}) {
     headers:{[header]:apiKey,accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(15000)
   });
   if (!response.ok) throw new Error('CoinGecko HTTP '+response.status);
-  return normalizePools(await response.json(),new Date().toISOString());
+  return normalizePools(await boundedJSON(response),new Date().toISOString());
 }

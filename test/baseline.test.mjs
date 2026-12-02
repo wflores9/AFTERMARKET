@@ -19,3 +19,11 @@ test('duplicate cohort identity rejected',()=>assert.throws(()=>cohortActivity([
 test('fixed API origin and authenticated headers',async()=>{let called=false;const r=await discoverPools({apiKey:'fixture',plan:'pro',fetchImpl:async(url,opts)=>{called=true;assert.equal(url,'https://pro-api.coingecko.com/api/v3/onchain/networks/solana/new_pools?page=1');assert.equal(opts.headers['x-cg-pro-api-key'],'fixture');assert.equal(opts.redirect,'error');return new Response(JSON.stringify(fixture()));}});assert.ok(called);assert.equal(r.pools.length,1);});
 test('upstream rejection does not create empty success',async()=>assert.rejects(discoverPools({apiKey:'fixture',fetchImpl:async()=>new Response('rate limit',{status:429})}),/HTTP 429/));
 test('malformed response fails closed',()=>assert.throws(()=>normalizePools({},now)));
+test('conflicting duplicate discovery observations are excluded',()=>{
+  const f=fixture(),conflict=structuredClone(f.data[0]);
+  conflict.attributes.reserve_in_usd='2000';
+  f.data.push(conflict);
+  const snapshot=normalizePools(f,now);
+  assert.equal(snapshot.rejected,2);
+  assert.deepEqual(snapshot.pools,[]);
+});

@@ -1,0 +1,110 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Pool} from 'pg';
+import {appendFile,mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {migrate} from '../src/migrate-postgres.mjs';
+import {capturePostgresSnapshot,createBackup,verifyRestore,withIsolatedPostgres} from '../src/recovery.mjs';
+import {loadPostgresResearch} from '../src/postgres-runtime.mjs';
+import {importObservations} from '../src/postgres-write.mjs';
+import {importHistorical} from '../src/postgres-history.mjs';
+import {makeRecord} from '../src/research-ledger.mjs';
+import {edgeHandler} from '../edge/worker.mjs';
+import {retention} from '../src/retention.mjs';
+import {now,rightsEnv,scope} from '../test/rights-fixture.mjs';
+
+const pool='11111111111111111111111111111111';
+const at=offset=>new Date(now+offset*3600000).toISOString();
+const row={pool,network:'solana',baseMint:'So11111111111111111111111111111111111111112',
+  quoteMint:'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+  dex:'fixture',createdAt:at(-8),observedAt:at(-8),liquidityUsd:2000,trades24h:10,volume24hUsd:200};
+const bar={pool,timestamp:now/1000-4*3600,digest:'a'.repeat(64),receivedAt:now-3600000,
+  endpoint:'fixture',source:'coingecko',interval:'hour',currency:'usd',token:'base',
+  open:1,high:2,low:1,close:2,volume:100};
+
+test('isolated PostgreSQL migration, conflicts, rights, all products and recovery',async t=>{
+  const work=await mkdtemp(join(tmpdir(),'am-qual-pg-'));
+  const backups=await mkdtemp(join(tmpdir(),'am-qual-backup-'));
+  try {
+    await withIsolatedPostgres(work,async({env,tool})=>{
+      const db=new Pool({host:env.PGHOST,user:env.PGUSER,database:env.PGDATABASE});
+      const client=await db.connect();
+      let reader;
+      try {
+        await migrate(client);
+        await migrate(client);
+        await client.query('CREATE ROLE fixture_reader LOGIN NOINHERIT; CREATE ROLE fixture_writer LOGIN NOINHERIT; CREATE ROLE fixture_maintainer LOGIN NOINHERIT');
+        tool('psql',['-X','-v','ON_ERROR_STOP=1','-v','reader=fixture_reader','-v','importer=fixture_writer',
+          '-v','maintenance=fixture_maintainer','-v','scope='+scope,'-f','sql/rc04-roles.sql']);
+        assert.deepEqual(await importObservations(client,[row]),{inserted:1,replayed:0});
+        assert.deepEqual(await importObservations(client,[row]),{inserted:0,replayed:1});
+        await assert.rejects(importObservations(client,[{...row,observedAt:at(-7)},{...row,liquidityUsd:9}]),/conflict/);
+        assert.equal((await client.query('SELECT count(*) FROM aftermarket.observations')).rows[0].count,'1');
+        assert.deepEqual(await importHistorical(client,[bar]),{inserted:1,replayed:0});
+        assert.deepEqual(await importHistorical(client,[bar]),{inserted:0,replayed:1});
+        await importHistorical(client,[{...bar,timestamp:bar.timestamp+3600,digest:'b'.repeat(64),receivedAt:now+3600000},
+          {...bar,timestamp:bar.timestamp-3600,digest:'c'.repeat(64)},
+          {...bar,timestamp:bar.timestamp-3600,digest:'d'.repeat(64),close:1}]);
+        await client.query("INSERT INTO aftermarket.launchpad_evidence VALUES($1,'fixture-id','Fixture attribution',$2,$3)",[pool,at(-6),at(-5)]);
+        await client.query('SET ROLE fixture_reader');
+        await assert.rejects(client.query('DELETE FROM aftermarket.observations'),/permission denied/);
+        await assert.rejects(client.query('SELECT aftermarket.purge_dataset($1,now())',[scope]),/permission denied/);
+        await client.query('RESET ROLE');
+        reader=new Pool({host:env.PGHOST,user:'fixture_reader',database:env.PGDATABASE});
+
+        const token='a'.repeat(43);
+        const edgeEnv={...rightsEnv,AM_HYPERDRIVE_ORIGIN_VERIFIED:'yes',AM_PREVIEW_AUTHORIZED:'yes',AM_DATASET_MODE:'observed',
+          AM_OBSERVED_DATA_AUTHORIZED:'yes',AM_REDISTRIBUTION_AUTHORIZED:'yes',AM_PRIVATE_RESEARCH_AUTHORIZED:'yes',
+          AM_RESEARCH_TOKEN:token,MARKET_READ:{connectionString:'isolated-fixture'},RESEARCH_LIMIT:{limit:async()=>({success:true})}};
+        const handler=edgeHandler({clock:()=>now,load:(_env,opts,policy)=>loadPostgresResearch(reader,opts,policy)});
+        const url='https://fixture.invalid/api/intelligence?pool='+pool;
+        assert.equal((await handler(new Request(url),edgeEnv)).status,403);
+        const request=path=>new Request(path,{headers:{Authorization:'Bearer '+token}});
+        const response=await handler(request(url),edgeEnv);
+        assert.equal(response.status,200);
+        assert.equal(response.headers.get('cache-control'),'no-store');
+        const {report,recordSha256}=await response.json();
+        assert.equal(Object.keys(report.evidence.status).length,6);
+        assert.equal(report.evidence.historical.bars.length,1);
+        assert.equal(report.evidence.historical.conflicts.length,1);
+        assert.equal(report.observatory.attributedPools,1);
+        assert.equal(report.evidence.holderRetention,'unavailable');
+        assert.equal(report.marketFingerprint.pool,pool);
+        assert.equal(makeRecord(report).recordSha256,recordSha256);
+        const earlier=await handler(request(url+'&knowledgeAsOf='+encodeURIComponent(at(-7))),edgeEnv);
+        const earlierReport=(await earlier.json()).report;
+        assert.equal(earlierReport.observatory.attributedPools,0);
+        assert.equal(earlierReport.evidence.historical.bars.length,0);
+        await assert.rejects(loadPostgresResearch(db,{asOf:at(0)},{scope:'solana-competition'}),/mismatch/);
+
+        const key='b'.repeat(64), rights=retention(rightsEnv,'backup',now);
+        const bundle=await createBackup({kind:'postgres',root:backups,key,rights,clock:()=>now,
+          snapshot:path=>capturePostgresSnapshot(db,scope,id=>tool('pg_dump',
+            ['--format=custom','--schema=aftermarket','--snapshot='+id,'--file='+path]))});
+        const restored=await verifyRestore({bundle,key,rights,clock:()=>now});
+        assert.equal(restored.facts.bars,4);
+        assert.equal(restored.facts.observations,1);
+        t.diagnostic('PostgreSQL archive SHA-256 '+restored.sha256+'; restored '+restored.facts.observations+
+          ' observation, '+restored.facts.bars+' bars and '+restored.facts.attributions+' attribution');
+        t.diagnostic('Observed fixture report SHA-256 '+report.reportSha256+'; ledger record '+recordSha256);
+        await assert.rejects(verifyRestore({bundle,key,rights:{...rights,scope:'solana-competition'},clock:()=>now}),/permission denied/);
+        await assert.rejects(verifyRestore({bundle,key,rights,clock:()=>rights.expiresAt}),/expired/);
+        await appendFile(join(bundle,'market.dump'),'corrupt');
+        await assert.rejects(verifyRestore({bundle,key,rights,clock:()=>now}),/digest mismatch/);
+        await client.query('SET ROLE fixture_maintainer');
+        await assert.rejects(client.query('SELECT count(*) FROM aftermarket.observations'),/permission denied/);
+        await assert.rejects(client.query('SELECT aftermarket.purge_dataset($1,$2::timestamptz)',['solana-competition',at(0)]),/retention scope/);
+
+
+        await client.query('SELECT aftermarket.purge_dataset($1,$2::timestamptz)',[scope,at(0)]);
+        await client.query('RESET ROLE');
+        assert.equal((await client.query('SELECT count(*) FROM aftermarket.observations')).rows[0].count,'0');
+        assert.equal((await client.query('SELECT count(*) FROM aftermarket.historical_bars')).rows[0].count,'0');
+      } finally {client.release(true);try{await reader?.end();}finally{await db.end();}}
+    });
+  } finally {
+    await rm(work,{recursive:true,force:true});
+    await rm(backups,{recursive:true,force:true});
+  }
+});

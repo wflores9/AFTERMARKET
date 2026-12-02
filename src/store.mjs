@@ -3,8 +3,9 @@ import {randomUUID} from 'node:crypto';
 const address=/^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const iso=t=>new Date(t).toISOString();
 export class Store {
-  constructor(path) {
+  constructor(path, {scope} = {}) {
     this.db=new DatabaseSync(path,{timeout:5000});
+    try {
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;
       CREATE TABLE IF NOT EXISTS pools (pool TEXT PRIMARY KEY, base TEXT NOT NULL, quote TEXT NOT NULL, created TEXT NOT NULL, first_seen TEXT NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS observations (pool TEXT NOT NULL REFERENCES pools(pool), observed TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(pool,observed)) STRICT;
@@ -19,15 +20,26 @@ export class Store {
       if(!schema.includes("'historical'")){
         this.db.exec("ALTER TABLE attempts RENAME TO attempts_old; CREATE TABLE attempts (id TEXT PRIMARY KEY, started TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('discover','refresh','historical')), subject TEXT NOT NULL, outcome TEXT NOT NULL CHECK(outcome IN ('pending','ok','error','rate_limited')), finished TEXT, received INTEGER, rejected INTEGER) STRICT; INSERT INTO attempts SELECT * FROM attempts_old; DROP TABLE attempts_old; CREATE INDEX attempts_started ON attempts(started); CREATE INDEX attempts_subject ON attempts(kind,subject,started);");
       }
+      this.db.exec("CREATE INDEX IF NOT EXISTS observations_retention ON observations(observed)");
       this.db.exec("CREATE TABLE IF NOT EXISTS historical_bars (pool TEXT NOT NULL, timestamp INTEGER NOT NULL, digest TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(pool,timestamp,digest)) STRICT;");
+      this.db.exec('CREATE INDEX IF NOT EXISTS historical_retention ON historical_bars(timestamp)');
+      if(scope){
+        this.db.exec('CREATE TABLE IF NOT EXISTS dataset_scope (singleton INTEGER PRIMARY KEY CHECK(singleton=1), scope TEXT NOT NULL) STRICT');
+        const existing=this.db.prepare('SELECT scope FROM dataset_scope').get()?.scope;
+        if(existing!==scope){
+          if(existing||this.db.prepare('SELECT EXISTS(SELECT 1 FROM attempts) OR EXISTS(SELECT 1 FROM pools) OR EXISTS(SELECT 1 FROM historical_bars) AS occupied').get().occupied)throw Error('Existing SQLite dataset requires reviewed scope migration');
+          this.db.prepare('INSERT INTO dataset_scope VALUES(1,?)').run(scope);
+        }
+      }
     });
+    } catch(error) {this.db.close();throw error;}
   }
   completeHistorical(id,bars,now){
     return this.tx(()=>{
       const attempt=this.db.prepare("SELECT * FROM attempts WHERE id=? AND outcome='pending' AND kind='historical'").get(id);
       if(!attempt||!Array.isArray(bars)||bars.length>168)throw Error('Invalid historical attempt');
       for(const b of bars){
-        if(b.pool!==attempt.subject||b.source!=='coingecko'||b.interval!=='hour'||b.currency!=='usd'||b.token!=='base'||!Number.isSafeInteger(b.timestamp)||!Number.isSafeInteger(b.receivedAt)||b.receivedAt<Date.parse(attempt.started)||b.receivedAt>now||b.timestamp*1000+3600000>b.receivedAt||!/^[a-f0-9]{64}$/.test(b.digest)||![b.open,b.high,b.low,b.close,b.volume].every(Number.isFinite)||b.low<0||b.volume<0||b.high<Math.max(b.open,b.close,b.low)||b.low>Math.min(b.open,b.close))throw Error('Invalid historical evidence');
+        if(!b||typeof b.endpoint!=='string'||b.endpoint.length>512||b.timestamp<0||b.timestamp%3600!==0||b.pool!==attempt.subject||b.source!=='coingecko'||b.interval!=='hour'||b.currency!=='usd'||b.token!=='base'||!Number.isSafeInteger(b.timestamp)||!Number.isSafeInteger(b.receivedAt)||b.receivedAt<Date.parse(attempt.started)||b.receivedAt>now||b.timestamp*1000+3600000>b.receivedAt||!/^[a-f0-9]{64}$/.test(b.digest)||![b.open,b.high,b.low,b.close,b.volume].every(Number.isFinite)||b.low<0||b.volume<0||b.high<Math.max(b.open,b.close,b.low)||b.low>Math.min(b.open,b.close))throw Error('Invalid historical evidence');
         const clean=Object.fromEntries(['pool','timestamp','open','high','low','close','volume','currency','token','interval','source','endpoint','receivedAt','digest'].map(k=>[k,b[k]]));
         const payload=JSON.stringify(clean);
         const prior=this.db.prepare('SELECT payload FROM historical_bars WHERE pool=? AND timestamp=? AND digest=?').get(b.pool,b.timestamp,b.digest);
@@ -44,6 +56,7 @@ export class Store {
     if(!['discover','refresh','historical'].includes(kind)||typeof subject!=='string'||!Number.isSafeInteger(dailyLimit)||dailyLimit<1||dailyLimit>100000||!Number.isSafeInteger(minIntervalMs)||minIntervalMs<1000)throw new Error('Invalid request budget');
     const at=iso(now),day=at.slice(0,10);
     return this.tx(()=>{
+      this.db.prepare("UPDATE attempts SET outcome='error',finished=? WHERE outcome='pending' AND started<?").run(at,iso(now-60000));
       const cooldown=this.db.prepare("SELECT value FROM state WHERE key='cooldown'").get()?.value;
       if(cooldown&&cooldown>at)return null;
       const latest=this.db.prepare('SELECT MAX(started) AS latest FROM attempts').get().latest;
@@ -67,6 +80,7 @@ export class Store {
         if(prior&&(prior.base!==p.baseMint||prior.quote!==p.quoteMint||prior.created!==p.createdAt))throw new Error('Pool identity changed');
         if(!prior)this.db.prepare('INSERT INTO pools VALUES(?,?,?,?,?)').run(p.pool,p.baseMint,p.quoteMint,p.createdAt,p.observedAt);
         const encoded=JSON.stringify(p);
+        if(Buffer.byteLength(encoded)>4096)throw Error('Observation payload limit');
         const old=this.db.prepare('SELECT payload FROM observations WHERE pool=? AND observed=?').get(p.pool,p.observedAt);
         if(old&&old.payload!==encoded)throw new Error('Conflicting observation');
         if(!old)this.db.prepare('INSERT INTO observations VALUES(?,?,?)').run(p.pool,p.observedAt,encoded);

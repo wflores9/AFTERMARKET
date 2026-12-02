@@ -1,10 +1,13 @@
 import {createServer} from 'node:http';
 import {readFileSync,existsSync} from 'node:fs';
-import {readHistories} from './atlas.mjs';
 import {AccessStore,entitlement} from './access.mjs';
 import {accountRoute,accountContext} from './account-http.mjs';
 import {researchParams,researchResponse} from './research-api.mjs';
-import {readResearch} from './postgres-research.mjs';
+import {researchEvidenceByProduct} from './research-history.mjs';
+import {openPostgres,loadPostgresResearch} from './postgres-runtime.mjs';
+import {retention,assertCurrentPolicy,researchDeadline} from './retention.mjs';
+import {loadSqliteResearch} from './sqlite-research.mjs';
+import {operatorAuthorized} from './research-auth.mjs';
 import {limiter} from './abuse.mjs';
 const assets=new Map([
   ['/', ['index.html','text/html; charset=utf-8']],
@@ -15,7 +18,7 @@ const assets=new Map([
   ['/terminal.css',['terminal.css','text/css; charset=utf-8']],
   ['/terminal.js',['terminal.js','text/javascript; charset=utf-8']]
 ]);
-export function terminalHandler({database='data/market.sqlite',clock=Date.now,accessStore=null,researchClient=null,historyAuthorized=false,demo=false,policy=Object.freeze({beta:true,commercialEnabled:false,exportRights:false})}={}){
+export function terminalHandler({database='data/market.sqlite',clock=Date.now,originHost='127.0.0.1:4173',accessStore=null,env={},postgres=null,demo=false,policy=Object.freeze({beta:true,commercialEnabled:false,exportRights:false})}={}){
   const allow=limiter({limit:60,clock}),allowSignIn=limiter({limit:8,clock});
   return async (req,res)=>{
     const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'self'; img-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"};
@@ -24,23 +27,43 @@ export function terminalHandler({database='data/market.sqlite',clock=Date.now,ac
     if(typeof req.url!=='string'||req.url.length>512||!req.url.startsWith('/')||req.url.startsWith('//'))return json(400,{error:'invalid path'});
     try{
       const url=new URL(req.url,'http://localhost');
-      if(req.headers?.host&&req.headers.host!=='127.0.0.1:4173')return json(403,{error:'host rejected'});
+      if(req.headers?.host&&req.headers.host!==originHost)return json(403,{error:'host rejected'});
       const key=req.socket?.remoteAddress??'local';
       if(url.pathname.startsWith('/api/')&&(!allow(key)||url.pathname==='/api/account/sign-in'&&!allowSignIn(key)))return json(429,{error:'request limit reached'},{'Retry-After':'60'});
-      if(['/api/account','/api/account/sign-in','/api/account/sign-out'].includes(url.pathname))return await accountRoute(req,url,{store:accessStore,policy,clock,json});
+      const privateResearch=!demo&&env.AM_PRIVATE_RESEARCH_AUTHORIZED==='yes'&&env.AM_OBSERVED_DATA_AUTHORIZED==='yes';
+      if(['/api/account','/api/account/sign-in','/api/account/sign-out'].includes(url.pathname))return await accountRoute(req,url,{store:accessStore,policy,clock,json,privateResearch});
       if(req.method!=='GET')return json(405,{error:'method not allowed'});
+      const allowed=()=>operatorAuthorized(req.headers?.authorization,env.AM_RESEARCH_TOKEN)||!!accountContext(accessStore,req,clock());
+      let deadline;
+      const load=async opts=>{
+        const rights=retention(env,'research',clock());
+        if(env.AM_PRIVATE_RESEARCH_AUTHORIZED!=='yes'||env.AM_OBSERVED_DATA_AUTHORIZED!=='yes')throw Error('Research unauthorized');
+        const result=postgres?await loadPostgresResearch(await postgres(),opts,rights):loadSqliteResearch(database,opts,rights);
+        assertCurrentPolicy(env,'research',rights,clock);
+        deadline=researchDeadline(result,rights);
+        if(clock()>=deadline)throw Error('Research data expired');
+        return result;
+      };
       if(url.pathname==='/api/historical-evidence'){
-        if(demo||!historyAuthorized||!researchClient)return json(503,{state:'unavailable'});
+        if(!privateResearch)return json(503,{state:'unavailable'});
+        if(!allowed())return json(403,{error:'Private research access required'});
         if(!entitlement(accountContext(accessStore,req,clock()),'replay',policy))return json(403,{error:'research unavailable for this plan'});
         const pool=url.searchParams.get('pool'),cutoff=Number(url.searchParams.get('cutoff'));
-        if(!pool||!url.searchParams.has('cutoff')||!Number.isSafeInteger(cutoff)||cutoff<0||cutoff>clock())return json(400,{error:'invalid scope'});
-        return json(200,await readResearch(researchClient,{pool,cutoff,knowledgeCutoff:cutoff}));
+        if(!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(pool??'')||[...url.searchParams].length!==2||!url.searchParams.has('cutoff')||!Number.isSafeInteger(cutoff)||cutoff<0||cutoff>clock())return json(400,{error:'invalid scope'});
+        const {historical}=await load({pool,asOf:new Date(cutoff).toISOString(),includeEvidence:true});
+        return json(200,researchEvidenceByProduct(historical));
       }
       if(['/api/atlas','/api/autopsy','/api/studio','/api/intelligence'].includes(url.pathname)){
         let params;try{params=researchParams(url,{now:clock(),demo});}catch{return json(400,{error:'invalid research query'});}
-        if((url.pathname!=='/api/atlas'||url.searchParams.has('asOf'))&&!entitlement(accountContext(accessStore,req,clock()),'replay',policy))return json(403,{error:'research unavailable for this plan'});
-        if(!demo&&!existsSync(database))return json(503,{state:'no-dataset',error:'No authorized market database is available.'});
-        return json(200,await researchResponse(url.pathname,params,{demo,load:opts=>readHistories(database,opts)}));
+        if((!demo||url.pathname!=='/api/atlas'||url.searchParams.has('asOf'))&&!entitlement(accountContext(accessStore,req,clock()),'replay',policy))return json(403,{error:'research unavailable for this plan'});
+        if(!demo&&(!privateResearch||!postgres&&!existsSync(database)))return json(503,{state:'no-dataset',error:'No authorized market database is available.'});
+        if(!demo&&!allowed())return json(403,{error:'Private research access required'});
+        const response=await researchResponse(url.pathname,params,{demo,load});
+        if(!demo){
+          if(clock()>=deadline)throw Error('Research data expired');
+          response.validUntil=new Date(deadline).toISOString();
+        }
+        return json(200,response);
       }
       const asset=assets.get(url.pathname);
       if(asset)return send(200,asset[1],readFileSync(new URL('../terminal/'+asset[0],import.meta.url)));
@@ -52,8 +75,22 @@ export function startTerminal(){
   process.umask(0o077);
   const demo=process.argv.includes('--demo');
   const accessStore=!demo&&existsSync('data/access.sqlite')?new AccessStore('data/access.sqlite'):null;
-  const server=createServer(terminalHandler({accessStore,demo}));
-  server.on('close',()=>accessStore?.close());
+  const env=process.env;
+  let pool;
+  const postgres=env.AM_POSTGRES_READ_URL?()=>pool??=(openPostgres(env.AM_POSTGRES_READ_URL).catch(error=>{
+    pool=undefined;
+    throw error;
+  })):null;
+  const server=createServer(terminalHandler({accessStore,demo,env,postgres}));
+  server.on('close',()=>{
+    accessStore?.close();
+    if(pool)void pool.then(p=>p.end()).catch(()=>{});
+  });
+  for(const signal of ['SIGINT','SIGTERM']){
+    const shutdown=()=>server.close();
+    process.once(signal,shutdown);
+    server.once('close',()=>process.removeListener(signal,shutdown));
+  }
   server.requestTimeout=10000;server.headersTimeout=5000;
   server.listen(4173,'127.0.0.1',()=>console.log('AFTERMARKET research preview: http://127.0.0.1:4173'));
   return server;

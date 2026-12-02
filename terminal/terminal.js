@@ -2,7 +2,42 @@
 const $=id=>document.getElementById(id);
 const el=(tag,value,cls)=>{const n=document.createElement(tag);if(value!==undefined)n.textContent=String(value);if(cls)n.className=cls;return n;};
 const percent=n=>typeof n==='number'&&Number.isFinite(n)?n.toLocaleString(undefined,{maximumFractionDigits:1})+'%':'—';
-let result=null,request=0,demo=null;
+let result=null,request=0,demo=null,researchToken=null,accessRevision=0;
+const researchFetch=path=>fetch(path,{redirect:'error',cache:'no-store',
+  headers:researchToken?{Authorization:'Bearer '+researchToken}:{}});
+const expirations=new Map();
+function expireView(key, until, clear){
+  clearTimeout(expirations.get(key));
+  expirations.delete(key);
+  if(!until)return;
+  const check=()=>{
+    const left=Date.parse(until)-Date.now();
+    if(left<=0){expirations.delete(key);clear();return;}
+    expirations.set(key,setTimeout(check,Math.min(left,2147483647)));
+  };
+  check();
+}
+function clearPrivateViews(){
+  accessRevision++;
+  for(const id of ['intel-result','studio-result','autopsy-result']){
+    expireView(id);
+    $(id).replaceChildren();
+  }
+}
+$('research-access').addEventListener('submit',event=>{
+  event.preventDefault();
+  clearPrivateViews();
+  researchToken=$('research-token').value;
+  $('research-token').value='';
+  $('research-lock').hidden=false;
+  load();
+});
+$('research-lock').addEventListener('click',()=>{
+  researchToken=null;
+  $('research-lock').hidden=true;
+  clearPrivateViews();
+  load();
+});
 const measureNames={medianRetentionPct:'Liquidity retained',observedActivePct:'Observed activity',activityCoveragePct:'Activity coverage',retentionCoveragePct:'Retention coverage'};
 function coverage(c,m){return m==='medianRetentionPct'||m==='retentionCoveragePct'?c.retentionCoveragePct:c.activityCoveragePct;}
 function inspect(group,c){
@@ -33,13 +68,18 @@ function render(){
   if(result.searchMint&&!result.matches.length)$('matches').append(el('p','No matching pools in the observed dataset at this cutoff.'));
 }
 async function load(){
-  const id=++request;result=null;$('dataset-summary').hidden=true;$('age-profile').replaceChildren();render();$('evidence').replaceChildren(el('h2','Inspect a measurement'),el('p','Select a matrix cell after loading a dataset.'));
+  expireView('atlas');
+  const id=++request;result=null;$('dataset-summary').hidden=true;$('dataset-summary').replaceChildren();$('age-profile').replaceChildren();render();$('evidence').replaceChildren(el('h2','Inspect a measurement'),el('p','Select a matrix cell after loading a dataset.'));
   $('status').textContent='Loading research dataset…';$('scope').textContent='Discovered pools only';
   try{
     const query=new URLSearchParams();if($('cutoff').value)query.set('asOf',new Date($('cutoff').value+'T23:59:59.999Z').toISOString());if($('mint').value.trim())query.set('mint',$('mint').value.trim());
-    const response=await fetch('/api/atlas?'+query);const data=await response.json();if(id!==request)return;
+    const response=await researchFetch('/api/atlas?'+query);const data=await response.json();if(id!==request)return;
     if(!response.ok){$('status').textContent=data.error??'Dataset unavailable.';return;}
     result=data;renderDatasetSummary(data);demo=data.datasetMode==='synthetic-demo'?data:null;$('demo-notice').hidden=!demo;$('edition-stamp').textContent=demo?'SYNTHETIC DEMO':'RESEARCH PREVIEW';$('scope').textContent=data.scope;$('status').textContent=data.poolCount+' observed pools · '+data.observationCount+' observations · As of '+data.asOf;render();
+    expireView('atlas',data.validUntil,()=>{
+      result=null;$('dataset-summary').hidden=true;$('dataset-summary').replaceChildren();$('age-profile').replaceChildren();$('evidence').replaceChildren();
+      $('status').textContent='Research retention window expired.';render();
+    });
   }catch{if(id===request)$('status').textContent='Research service unavailable.';}
 }
 $('controls').addEventListener('submit',e=>{e.preventDefault();load();});
@@ -50,25 +90,26 @@ load();
 async function accountStatus(){
   try{const r=await fetch('/api/account');if(!r.ok)throw Error();const a=await r.json();
     $('account-status').textContent=a.signedIn?'Signed in · '+a.plan+' · Free beta':'Guest researcher · Free beta';
+    $('research-access').hidden=!a.privateResearch;
     $('sign-in').hidden=a.signedIn||a.accountAvailable===false;$('sign-out').hidden=!a.signedIn;
   }catch{$('account-status').textContent='Membership service unavailable';}
 }
 $('sign-in').addEventListener('submit',async e=>{
   e.preventDefault();const invitation=$('invitation').value;$('invitation').value='';
-  try{const r=await fetch('/api/account/sign-in',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({invitation})});if(!r.ok){$('account-status').textContent='Invitation unavailable or expired';return;}await accountStatus();}
+  try{const r=await fetch('/api/account/sign-in',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({invitation})});if(!r.ok){$('account-status').textContent='Invitation unavailable or expired';return;}await accountStatus();load();}
   catch{$('account-status').textContent='Sign-in unavailable';}
 });
-$('sign-out').addEventListener('click',async()=>{try{const r=await fetch('/api/account/sign-out',{method:'POST'});if(!r.ok)throw Error();await accountStatus();}catch{$('account-status').textContent='Sign-out unavailable';}});
+$('sign-out').addEventListener('click',async()=>{try{researchToken=null;$('research-lock').hidden=true;clearPrivateViews();const r=await fetch('/api/account/sign-out',{method:'POST'});if(!r.ok)throw Error();await accountStatus();load();}catch{$('account-status').textContent='Sign-out unavailable';}});
 accountStatus();
 
 function researchForm(form,output,path,params,show){
   let seq=0;
   $(form).addEventListener('submit',async e=>{
-    e.preventDefault();const id=++seq,out=$(output);out.textContent='Loading research…';
+    e.preventDefault();expireView(output);const id=++seq,revision=accessRevision,out=$(output);out.textContent='Loading research…';
     try{
       const q=new URLSearchParams(params());if($('cutoff').value)q.set('asOf',new Date($('cutoff').value+'T23:59:59.999Z').toISOString());
-      const r=await fetch(path+'?'+q);const data=await r.json();if(id===seq){if(r.ok)show(out,data);else out.textContent=data.error??'Research unavailable';}
-    }catch{if(id===seq)out.textContent='Research service unavailable';}
+      const r=await researchFetch(path+'?'+q);const data=await r.json();if(id===seq&&revision===accessRevision){if(r.ok){show(out,data);expireView(output,data.validUntil,()=>{out.textContent='Research retention window expired.';});}else out.textContent=data.error??'Research unavailable';}
+    }catch{if(id===seq&&revision===accessRevision)out.textContent='Research service unavailable';}
   });
 }
 researchForm('autopsy-form','autopsy-result','/api/autopsy',()=>({pool:$('autopsy-pool').value.trim()}),renderAutopsy);
@@ -135,21 +176,37 @@ function renderAgeProfile(group,measure,selectedDay){
 let intelReport=null;
 $('intel-form').addEventListener('submit',()=>{intelReport=null;$('intel-download').hidden=true;});
 function renderIntelligence(out,data){
- const r=data.report;intelReport=r;out.replaceChildren();modeLabel(out,data);
+ const r=data.report;intelReport=r.datasetMode==='synthetic-demo'?r:null;out.replaceChildren();modeLabel(out,data);
  const o=r.observatory;
+ const status=r.evidence.status;
+ out.append(researchTable(['Product','Evidence','Calculation','Freshness','Verification'],
+  Object.entries(status).map(([name,s])=>[name,s.observed?'Observed':'Unavailable',
+   s.calculated?'Calculated':'Unavailable',s.stale?'Stale':s.observed?'Current':'Unavailable',s.verification])));
+ const rpc=r.evidence.rpc;
+ out.append(el('p',rpc?'Finalized RPC account agreement: '+rpc.accountAgreement+
+  ' · '+(rpc.reason??'within slot limit')+' · observed '+rpc.observedAt+
+  ' · Provider independence and protocol-specific pool-to-mint verification unqualified.':
+  'Finalized RPC account corroboration unavailable for this scope.'));
+ const history=r.evidence.historical;
+ if(history){
+  out.append(el('h3','Historical CoinGecko OHLCV'),el('p',history.bars.length+' observed hourly bars · '+history.conflicts.length+' conflicting hours excluded. Liquidity, holder retention and launchpad evidence unavailable from OHLCV.'));
+  if(history.bars.length)out.append(researchTable(['Hour (UTC)','Open','High','Low','Close','Volume'],
+   history.bars.map(b=>[new Date(b.timestamp*1000).toISOString(),usd(b.open),usd(b.high),usd(b.low),usd(b.close),usd(b.volume)])));
+ }
  out.append(metricGrid([['Discovered pools',o.discoveredPools],['Attributed pools',o.attributedPools],['Attribution coverage',percent(o.attributionCoveragePct)],['Comparison age',r.horizonDays+' days']]),el('p',o.scope));
  const groupRows=groups=>groups.map(g=>[JSON.parse(g.name).map(x=>x??'Unattributed / unknown').join(' / '),g.mature,percent(g.observedActivePct),percent(g.activityCoveragePct),percent(g.medianRetentionPct),percent(g.retentionCoveragePct)]);
  out.append(el('h3','Lifecycle Observatory / DEX cohorts'),researchTable(['Venue / cohort','Mature','Active','Coverage','Median retention','Retention coverage'],groupRows(o.byVenue)));
  out.append(el('h3','Launchpad Intelligence / attributed cohorts'),researchTable(['Launchpad / cohort','Mature','Active','Coverage','Median retention','Retention coverage'],groupRows(o.byLaunchpad)));
+ if(o.attributionConflicts.length)out.append(el('p',o.attributionConflicts.length+' pools have conflicting launchpad evidence and remain unattributed.'));
  if(o.attributedPools===0)out.append(el('p','No reviewed launchpad attribution available. DEX identity is not launchpad provenance.'));
  if(r.marketFingerprint){
   const f=r.marketFingerprint;out.append(el('h3','Market Fingerprint'),el('p',f.scope),researchTable(['Age','Retention','Activity','Endpoint'],f.checkpoints.map(c=>['D'+c.day,c.mature?percent(c.retentionPct):'Not mature',c.mature?c.activity:'Not mature',c.observationAt??'—'])));
   const v=f.resilience;out.append(el('h3','Liquidity Resilience'),metricGrid([['Observed recoveries',v.recovered],['Episodes',v.episodes.length],['Gaps',v.gaps],['Missing samples',v.missing]]),el('p',v.scope),researchTable(['Peak','Detected decline','State','Recovery'],v.episodes.map(e=>[usd(e.peakUsd),e.firstDeclineAt,e.state,e.recoveryAt??'—'])));
  }
  if(r.comparables){const c=r.comparables;out.append(el('h3','Comparable Markets'),el('p',c.state));if(c.rule)out.append(el('p','Same venue, quote mint and initial liquidity band; creation within ±7 days; unique peer base mints. Minimum five measured peers for percentile.'));if(c.target)out.append(metricGrid([['Eligible peers',c.pools],['Measured retention peers',c.retentionN],['Peer median',percent(c.medianRetentionPct)],['Target percentile',percent(c.percentile)]]));}
- out.append(el('h3','Research Ledger'),el('p','Historical cutoff: '+r.asOf),el('p','Dataset SHA-256'),el('code',r.datasetSha256,'fingerprint'),el('p','Report SHA-256'),el('code',r.reportSha256,'fingerprint'));
+ out.append(el('h3','Research Ledger'),el('p','Observation cutoff: '+r.asOf+' · Knowledge cutoff: '+r.knowledgeAsOf),el('p','Ledger record SHA-256'),el('code',data.recordSha256,'fingerprint'),el('p','Dataset SHA-256'),el('code',r.datasetSha256,'fingerprint'),el('p','Report SHA-256'),el('code',r.reportSha256,'fingerprint'));
  $('intel-download').hidden=r.datasetMode!=='synthetic-demo';
 }
-researchForm('intel-form','intel-result','/api/intelligence',()=>{const p={days:$('intel-days').value};if($('intel-pool').value.trim())p.pool=$('intel-pool').value.trim();return p;},renderIntelligence);
+researchForm('intel-form','intel-result','/api/intelligence',()=>{const p={days:$('intel-days').value};if($('intel-knowledge').value)p.knowledgeAsOf=new Date($('intel-knowledge').value+'Z').toISOString();if($('intel-pool').value.trim())p.pool=$('intel-pool').value.trim();return p;},renderIntelligence);
 $('demo-example').addEventListener('click',()=>{if(demo)$('intel-pool').value=demo.demoPool;});
 $('intel-download').addEventListener('click',()=>{if(!intelReport||intelReport.datasetMode!=='synthetic-demo')return;const url=URL.createObjectURL(new Blob([JSON.stringify(intelReport,null,2)+'\n'],{type:'application/json'}));const a=el('a');a.href=url;a.download='aftermarket-synthetic-research.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});

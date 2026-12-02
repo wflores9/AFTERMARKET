@@ -1,3 +1,4 @@
+import {boundedJSON} from './provider.mjs';
 import {normalizePools} from './market.mjs';
 const address=/^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 export function retryDelay(header,now){
@@ -19,7 +20,7 @@ export async function collect({store,apiKey,plan='demo',pages=2,refreshLimit=10,
       const response=await fetchImpl(host+'/api/v3/onchain/networks/solana/'+endpoint,{headers:{[header]:apiKey,accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(15000)});
       if(response.status===429){cooldown=retryDelay(response.headers.get('retry-after'),clock());throw new Error('rate limit');}
       if(!response.ok)throw new Error('upstream error');
-      const raw=await response.json();
+      const raw=await boundedJSON(response);
       const payload=kind==='refresh'?{data:[raw.data]}:raw;
       const snapshot=normalizePools(payload,new Date(clock()).toISOString());
       store.complete(id,snapshot,clock());

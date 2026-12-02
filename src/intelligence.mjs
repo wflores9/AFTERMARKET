@@ -75,14 +75,17 @@ export function comparableMarkets(histories,{pool,asOf,horizonDays=7}){
 export function observatory(histories,{asOf,horizonDays=7,attributions=[],demo=false}){
  const visible=visibleHistories(histories,asOf);
  const rows=visible.map(h=>lifecycle(h,{asOf,horizonDays}));
- const map=new Map();
+ const map=new Map(),conflicts=new Set();
  for(const a of attributions){
   if(!a||typeof a.pool!=='string'||typeof a.launchpad!=='string'||!a.launchpad.trim()||a.launchpad.length>80||typeof a.evidenceId!=='string'||!a.evidenceId.trim()||a.evidenceId.length>256||a.mode!==(demo?'synthetic-demo':'reviewed-attribution')||timestamp(a.observedAt)>timestamp(asOf))continue;
-  if(map.has(a.pool))throw Error('ambiguous launchpad attribution');map.set(a.pool,a);
+  if(conflicts.has(a.pool))continue;
+  const existing=map.get(a.pool);
+  if(existing&&existing.launchpad!==a.launchpad){map.delete(a.pool);conflicts.add(a.pool);continue;}
+  if(!existing)map.set(a.pool,a);
  }
  const group=(key)=>{const groups=new Map();for(const r of rows){const k=key(r);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r);}return [...groups].sort(([a],[b])=>cmp(a,b)).map(([name,members])=>({name,...summary(members)}));};
  const attributed=rows.filter(r=>map.has(r.pool));
- return {asOf,horizonDays,discoveredPools:rows.length,byVenue:group(r=>JSON.stringify([r.dex,r.createdAt.slice(0,10),r.quoteMint,r.band])),byLaunchpad:group(r=>JSON.stringify([map.get(r.pool)?.launchpad??null,r.createdAt.slice(0,10),r.quoteMint,r.band])),attributedPools:attributed.length,attributionCoveragePct:pct(attributed.length,rows.length),attributionEvidence:attributed.map(r=>({pool:r.pool,launchpad:map.get(r.pool).launchpad,evidenceId:map.get(r.pool).evidenceId,observedAt:map.get(r.pool).observedAt})),scope:'Age-aligned pool cohorts stratified by creation day, quote mint and initial band. Unattributed is not a launchpad. No cross-cohort ranking or launch success claims.'};
+ return {asOf,horizonDays,discoveredPools:rows.length,byVenue:group(r=>JSON.stringify([r.dex,r.createdAt.slice(0,10),r.quoteMint,r.band])),byLaunchpad:group(r=>JSON.stringify([map.get(r.pool)?.launchpad??null,r.createdAt.slice(0,10),r.quoteMint,r.band])),attributionConflicts:[...conflicts].sort(),attributedPools:attributed.length,attributionCoveragePct:pct(attributed.length,rows.length),attributionEvidence:attributed.map(r=>({pool:r.pool,launchpad:map.get(r.pool).launchpad,evidenceId:map.get(r.pool).evidenceId,observedAt:map.get(r.pool).observedAt})),scope:'Age-aligned pool cohorts stratified by creation day, quote mint and initial band. Unattributed is not a launchpad. No cross-cohort ranking or launch success claims.'};
 }
 export function intelligence(histories,{asOf,pool=null,horizonDays=7,demo=false,attributions=[]}){
  const rows=visibleHistories(histories,asOf);

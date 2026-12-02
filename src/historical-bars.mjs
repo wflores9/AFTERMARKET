@@ -1,10 +1,12 @@
+import {boundedJSON} from './provider.mjs';
 import {createHash} from 'node:crypto';
+import {retention} from './retention.mjs';
 import {policy} from './hackathon-live.mjs';
 const address=/^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 export function normalizeBars(raw,{pool,receivedAt,before,endpoint}){
  if(!address.test(pool)||!Number.isSafeInteger(receivedAt)||!Number.isSafeInteger(before)||before>receivedAt/1000)throw Error('Invalid provenance');
  const rows=raw?.data?.attributes?.ohlcv_list;
- if(!Array.isArray(rows))throw Error('Missing OHLCV');
+ if(!Array.isArray(rows)||rows.length>168)throw Error('Missing OHLCV');
  const digest=createHash('sha256').update(JSON.stringify(raw)).digest('hex');
  const seen=new Set();
  return rows.map(row=>{
@@ -17,7 +19,7 @@ export function normalizeBars(raw,{pool,receivedAt,before,endpoint}){
 }
 export async function fetchHistorical({env,store,pool,before,clock=Date.now,fetchImpl=fetch}){
  const limits=policy(env,clock());
- if(!address.test(pool)||!Number.isSafeInteger(before)||before>Math.floor(clock()/1000))throw Error('Invalid historical request');
+ if(!address.test(pool)||!Number.isSafeInteger(before)||before<=0||before>Math.floor(clock()/1000))throw Error('Invalid historical request');
  const endpoint='/api/v3/onchain/networks/solana/pools/'+pool+'/ohlcv/hour?aggregate=1&limit=168&currency=usd&token=base&before_timestamp='+before;
  // Shared durable reservation must be supplied by the governed store.
  const id=await store.reserve('historical',pool,clock(),limits);
@@ -26,7 +28,10 @@ export async function fetchHistorical({env,store,pool,before,clock=Date.now,fetc
  policy(env,clock());
  const response=await fetchImpl('https://pro-api.coingecko.com'+endpoint,{headers:{'x-cg-pro-api-key':env.CG_API_KEY,accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(15000)});
  if(!response.ok){await store.fail(id,clock(),86400000);return {state:'upstream_rejected'};}
- const bars=normalizeBars(await response.json(),{pool,receivedAt:clock(),before,endpoint});
+ const parsed=await boundedJSON(response);
+ policy(env,clock());
+ const rights=retention(env,'collect',clock());
+ const bars=normalizeBars(parsed,{pool,receivedAt:clock(),before,endpoint}).filter(b=>b.timestamp*1000>=rights.oldest);
  await store.completeHistorical(id,bars,clock());
  return {state:'stored',count:bars.length};
  }catch{await store.fail(id,clock(),86400000);return {state:'failed'};}

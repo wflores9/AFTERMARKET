@@ -1,20 +1,59 @@
-import {readFileSync,mkdirSync,writeFileSync,existsSync} from 'node:fs';
+import {readFileSync,mkdirSync,writeFileSync,existsSync,statSync} from 'node:fs';
 import {join} from 'node:path';
 import {makeRecord,verifyRecord} from './research-ledger.mjs';
+import {researchParams,researchResponse} from './research-api.mjs';
+
 const dir='data/research-ledger';
+function readJSON(path){
+  const s=statSync(path);
+  if(!s.isFile()||s.size>1048576)throw Error('Invalid ledger file');
+  return JSON.parse(readFileSync(path,'utf8'));
+}
+
+async function verifySyntheticReport(report){
+  if(report.datasetMode!=='synthetic-demo')throw Error('Observed ledger persistence is disabled');
+  const url=new URL('https://fixture.invalid/api/intelligence');
+  if(report.pool!==null)url.searchParams.set('pool',report.pool);
+  url.searchParams.set('asOf',report.asOf);
+  url.searchParams.set('knowledgeAsOf',report.knowledgeAsOf);
+  url.searchParams.set('days',report.horizonDays);
+  const generated=await researchResponse(url.pathname,researchParams(url,{demo:true}),{demo:true});
+  if(generated.report.reportSha256!==report.reportSha256)throw Error('Report differs from the built-in synthetic fixture');
+}
+
+async function read(id){
+  if(!/^[a-f0-9]{64}$/.test(id??''))throw Error('Invalid record ID');
+  const record=readJSON(join(dir,id+'.json'));
+  if(!verifyRecord(record)||record.recordSha256!==id)throw Error('Invalid record');
+  await verifySyntheticReport(record.report);
+  return record;
+}
+
 try{
- process.umask(0o077);const [cmd,arg,parent]=process.argv.slice(2);
- const read=id=>{if(!/^[a-f0-9]{64}$/.test(id??''))throw Error('invalid id');const r=JSON.parse(readFileSync(join(dir,id+'.json'),'utf8'));if(!verifyRecord(r)||r.recordSha256!==id)throw Error('invalid record');return r;};
- if(cmd==='record'&&arg){
-  const report=JSON.parse(readFileSync(arg,'utf8'));
-  if(parent&&read(parent).report.datasetMode!==report.datasetMode)throw Error('dataset mode mismatch');
-  const record=makeRecord(report,parent??null);mkdirSync(dir,{recursive:true,mode:0o700});
-  const path=join(dir,record.recordSha256+'.json');
-  if(existsSync(path))read(record.recordSha256);else writeFileSync(path,JSON.stringify(record,null,2)+'\n',{flag:'wx',mode:0o600});
-  console.log(record.recordSha256);
- }else if(cmd==='verify'&&arg&&!parent){
-  let id=arg,count=0,mode=null;const seen=new Set();
-  while(id!==null){if(seen.has(id)||count>=10000)throw Error('invalid ancestry');seen.add(id);const r=read(id);if(mode!==null&&r.report.datasetMode!==mode)throw Error('dataset mode mismatch');mode=r.report.datasetMode;id=r.parent;count++;}
-  console.log(JSON.stringify({verifiedRecords:count,head:arg,scope:'local hash-linked ancestry only; not a signature or trusted timestamp'}));
- }else throw Error('invalid command');
-}catch{console.error('Ledger operation failed');process.exitCode=1;}
+  process.umask(0o077);
+  const [command,arg,parent,...extra]=process.argv.slice(2);
+  if(extra.length||!arg)throw Error('Invalid command');
+  if(command==='record'){
+    const report=readJSON(arg);
+    await verifySyntheticReport(report);
+    if(parent)await read(parent);
+    const record=makeRecord(report,parent??null);
+    mkdirSync(dir,{recursive:true,mode:0o700});
+    const path=join(dir,record.recordSha256+'.json');
+    if(existsSync(path))await read(record.recordSha256);
+    else writeFileSync(path,JSON.stringify(record,null,2)+'\n',{flag:'wx',mode:0o600});
+    console.log(record.recordSha256);
+  }else if(command==='verify'&&!parent){
+    let id=arg;
+    const seen=new Set();
+    while(id!==null){
+      if(seen.has(id)||seen.size>=10000)throw Error('Invalid ancestry');
+      seen.add(id);
+      id=(await read(id)).parent;
+    }
+    console.log(JSON.stringify({verifiedRecords:seen.size,head:arg,scope:'Synthetic hash-linked records'}));
+  }else throw Error('Invalid command');
+}catch{
+  console.error('Ledger operation failed. Only built-in synthetic fixture reports may be persisted.');
+  process.exitCode=1;
+}

@@ -1,31 +1,13 @@
 # AFTERMARKET
+
 **Beyond the launch.**
 
-Solana-native digital asset intelligence platform for token lifecycle analytics, liquidity durability, holder retention, market benchmarking, and on-chain research. Powered by CoinGecko.
+A Solana-native research platform for market lifecycle, liquidity resilience, cohort comparisons and evidence provenance.
 
-## BASH 00 — foundation
-This initial candidate implements read-only Solana pool discovery, validated snapshot capture and deterministic pool-level analytics. It is not a deployed product, investment recommendation, or complete token lifecycle index.
+## RC 04.6
 
-Requires Node.js 22+. No runtime dependencies.
+Node.js 22.16 or later in the 22.x series is required. The terminal supports isolated synthetic demonstrations and private observed research. CoinGecko collection, PostgreSQL and Cloudflare activation follow separate authorization and retention gates.
 
-```sh
-npm test
-# Export CG_API_KEY securely in your shell; optionally CG_API_PLAN=pro.
-npm run ingest
-```
+Run the synthetic terminal with `npm run demo` and open http://127.0.0.1:4173. The fixture values represent fictional pools. The product overview is at `/about`.
 
-Ingestion writes a timestamped local JSON snapshot under data/. Never commit keys or raw provider datasets. Verify provider storage/redistribution rights before running collection beyond development or publishing derived data.
-
-See [architecture](docs/architecture.md), [methodology](docs/methodology.md) and [release gates](docs/release-gates.md).
-
-## BASH 01 — persistent collection candidate
-See [persistence and operational limitations](docs/persistence.md). Node 22.16+ required. No live collector has been activated.
-
-## BASH 02 — lifecycle research
-See [methodology v0.2](docs/lifecycle.md). Run `npm test` locally while hosted CI is unavailable. No live data or public reports authorized.
-
-## Release candidate
-Synthetic demo: `npm run demo` then open http://127.0.0.1:4173. Offline qualification: `npm run qualify -- FULL_COMMIT_SHA` (clean checkout, Node 22.16+). See docs/release.md for activation gates and submission narrative. No live production deployment authorized.
-
-## RC 02 — editorial identity and research experience
-Product overview: http://127.0.0.1:4173/about. Terminal remains at /. Brand assets and navigation are included; see docs/brand.md and docs/pitch.md. All public deployment gates remain closed.
+See the [data plane](docs/rc04-production-data.md), [data rights and operations](docs/rc04-operations.md), [recovery and qualification](docs/rc04-recovery.md), and [release gates](docs/release-gates.md). Consolidated qualification requires founder authorization and a clean exact commit.

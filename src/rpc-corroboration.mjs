@@ -14,6 +14,8 @@ export async function corroborate({secondary,authorized=false,fetchImpl=fetch,ma
  const evidence=results.map((r,i)=>({endpoint:i?u.origin:PRIMARY,status:r.status,evidence:r.status==='fulfilled'?r.value:null}));
  const [a,b]=evidence.map(x=>x.evidence);
  const comparison=compareAccountEvidence(a,b);
- const consistent=a&&b&&Math.abs(a.slot-b.slot)<=maxSlotGap&&comparison.accountAgreement==='consistent';
- return {evidence,accountAgreement:consistent?'consistent':'unverified',poolMintBinding:'unverified',providerIndependence:'not-qualified',scope:'Distinct RPC destinations; operational independence and protocol decoding require qualification.'};
+ const slotGap=a&&b?Math.abs(a.slot-b.slot):null;
+ const reason=!a||!b?'missing-provider-evidence':slotGap>maxSlotGap?'slot-divergence':comparison.accountAgreement!=='consistent'?'account-disagreement':null;
+ const consistent=reason===null;
+ return {evidence,slotGap,reason,accountAgreement:consistent?'consistent':'unverified',poolMintBinding:'unverified',providerIndependence:'not-qualified',scope:'Distinct RPC destinations; operational independence and protocol decoding require qualification.'};
 }

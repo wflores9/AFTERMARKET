@@ -11,5 +11,8 @@ export async function verifyPoolAccounts({pool,baseMint,quoteMint,expectedProgra
   const slot=body?.result?.context?.slot,values=body?.result?.value;
   if(body.id!==1||body.jsonrpc!=='2.0'||body.error||!Number.isSafeInteger(slot)||slot<1||!Array.isArray(values)||values.length!==3)throw Error('invalid RPC response');
   const [p,b,q]=values;
-  return {network:'solana-mainnet-beta',commitment:'finalized',slot,pool,baseMint,quoteMint,expectedProgram,poolAccount:p?.executable===false&&p.owner===expectedProgram?'expected-owner-observed':'unverified',base:mint(b),quote:mint(q),poolMintBinding:'unverified',scope:'RPC account and owner evidence only; expected program supplied by operator. Protocol-specific pool decoding and independent RPC corroboration required.'};
+  if(!p||!b||!q||![p,b,q].every(account=>publicKey(account.owner)&&typeof account.executable==='boolean'))throw Error('Missing or malformed account evidence');
+  const base=mint(b),quote=mint(q);
+  if(base.state!=='mint-account-observed'||quote.state!=='mint-account-observed')throw Error('Malformed mint evidence');
+  return {network:'solana-mainnet-beta',commitment:'finalized',slot,pool,baseMint,quoteMint,expectedProgram,poolAccount:p?.executable===false&&p.owner===expectedProgram?'expected-owner-observed':'unverified',base,quote,poolMintBinding:'unverified',scope:'RPC account and owner evidence only; expected program supplied by operator. Protocol-specific pool decoding and independent RPC corroboration required.'};
 }
