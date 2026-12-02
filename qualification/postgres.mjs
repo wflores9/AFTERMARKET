@@ -108,3 +108,69 @@ test('isolated PostgreSQL migration, conflicts, rights, all products and recover
     await rm(backups,{recursive:true,force:true});
   }
 });
+
+test('derivative upgrade, least privilege, integrity, isolation and verified recovery',async t=>{
+  const {writePostgresDerivatives}=await import('../src/derivatives-postgres.mjs');
+  const {evidence,atomic}=await import('../src/derivatives.mjs');
+  const work=await mkdtemp(join(tmpdir(),'am-qualified-derivative-'));
+  const backups=await mkdtemp(join(tmpdir(),'am-derivative-backup-'));
+  const scope='solana-competition';
+  const rights={scope,approval:'offline-derivatives',oldest:now-7200000,checkedAt:now,expiresAt:now+7200000,maxAgeMs:7200000};
+  const r=evidence({scope,source:'drift',kind:'perpetual',market:'0',asset:'SOL',record:'synthetic-test-event',
+    observedAt:at(-1),knownAt:at(0),reference:'synthetic-test-event',finality:'unverified',slot:1,
+    metrics:{funding:atomic('20000000',9,'quote/base'),indexTwap:atomic('100000000',6,'quote/base')},outcome:null,depthBandBps:null});
+  try{
+    await withIsolatedPostgres(work,async({env,tool})=>{
+      const db=new Pool({host:env.PGHOST,user:env.PGUSER,database:env.PGDATABASE});
+      let owner,writer,reader;
+      try{
+        owner=await db.connect();
+        // Simulate an already-provisioned RC 04.6 database before applying RC 04.7.
+        const {readFile}=await import('node:fs/promises');
+        const {createHash}=await import('node:crypto');
+        const old=['db/001_market.sql','sql/rc04-historical.sql','sql/rc04-retention.sql','sql/rc04-consolidation.sql'];
+        for(const file of old)await owner.query(await readFile(file,'utf8'));
+        await owner.query('CREATE TABLE aftermarket.schema_migrations(path text PRIMARY KEY,sha256 text NOT NULL)');
+        for(const file of old)await owner.query('INSERT INTO aftermarket.schema_migrations VALUES($1,$2)',
+          [file,createHash('sha256').update(await readFile(file)).digest('hex')]);
+        await owner.query(`CREATE ROLE d_reader LOGIN NOINHERIT; CREATE ROLE d_writer LOGIN NOINHERIT;
+          CREATE ROLE d_spot LOGIN NOINHERIT; CREATE ROLE d_maintenance LOGIN NOINHERIT`);
+        tool('psql',['-X','-v','ON_ERROR_STOP=1','-v','reader=d_reader','-v','importer=d_spot',
+          '-v','maintenance=d_maintenance','-v','scope='+scope,'-f','sql/rc04-roles.sql']);
+        const key='d'.repeat(64);
+        const snapshot=path=>capturePostgresSnapshot(db,scope,id=>tool('pg_dump',
+          ['--format=custom','--schema=aftermarket','--snapshot='+id,'--file='+path]));
+        const legacy=await createBackup({kind:'postgres',root:backups,key,rights,clock:()=>now,snapshot});
+        await migrate(owner);
+        await migrate(owner);
+        const legacyRestore=await verifyRestore({bundle:legacy,key,rights,clock:()=>now});
+        assert.equal(legacyRestore.facts.derivatives,undefined);
+        assert.equal(Object.keys(legacyRestore.facts.migrations).length,4);
+        t.diagnostic('RC 04.6 PostgreSQL archive restored by RC 04.7 '+legacyRestore.sha256);
+        tool('psql',['-X','-v','ON_ERROR_STOP=1','-v','reader=d_reader','-v','derivatives_writer=d_writer','-f','sql/rc04-derivative-roles.sql']);
+        writer=await db.connect();
+        await writer.query('SET ROLE d_writer');
+        assert.deepEqual(await writePostgresDerivatives(writer,[r]),{inserted:1,replayed:0});
+        assert.deepEqual(await writePostgresDerivatives(writer,[evidence({...r,knownAt:at(1)})]),{inserted:0,replayed:1});
+        await assert.rejects(writePostgresDerivatives(writer,[evidence({...r,record:'new'}),
+          evidence({...r,metrics:{funding:atomic('1',9,'quote/base')}})]),/conflict/);
+        await assert.rejects(writer.query('DELETE FROM aftermarket.derivative_evidence'),/permission denied/);
+        reader=new Pool({host:env.PGHOST,user:'d_reader',database:env.PGDATABASE});
+        const opts={derivatives:true,asOf:at(0),knowledgeAsOf:at(0)};
+        assert.equal((await loadPostgresResearch(reader,opts,rights)).derivatives.length,1);
+        assert.equal((await loadPostgresResearch(reader,{...opts,knowledgeAsOf:at(-.5)},rights)).derivatives.length,0);
+        await assert.rejects(loadPostgresResearch(reader,opts,{...rights,scope:'coingecko-hackathon'}),/mismatch/);
+        const bundle=await createBackup({kind:'postgres',root:backups,key,rights,clock:()=>now,snapshot});
+        const restored=await verifyRestore({bundle,key,rights,clock:()=>now});
+        assert.equal(restored.facts.derivatives,1);
+        t.diagnostic('Derivatives PostgreSQL archive SHA-256 '+restored.sha256);
+        await appendFile(join(bundle,'market.dump'),'bad');
+        await assert.rejects(verifyRestore({bundle,key,rights,clock:()=>now}),/digest/);
+        await owner.query('SET ROLE d_maintenance');
+        await assert.rejects(owner.query('SELECT aftermarket.purge_spot_dataset($1,$2)',[scope,at(0)]),/permission denied/);
+        await owner.query('SELECT aftermarket.purge_dataset($1,$2)',[scope,at(0)]);
+        assert.equal((await loadPostgresResearch(reader,opts,rights)).derivatives.length,0);
+      }finally{writer?.release(true);owner?.release(true);await reader?.end();await db.end();}
+    });
+  }finally{await rm(work,{recursive:true,force:true});await rm(backups,{recursive:true,force:true});}
+});

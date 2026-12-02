@@ -2,7 +2,7 @@ import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {openPostgres} from './postgres-runtime.mjs';
 
-const migrations=['db/001_market.sql','sql/rc04-historical.sql','sql/rc04-retention.sql','sql/rc04-consolidation.sql'];
+const migrations=['db/001_market.sql','sql/rc04-historical.sql','sql/rc04-retention.sql','sql/rc04-consolidation.sql','sql/rc04-derivatives.sql'];
 
 export async function migrate(client) {
   await client.query('BEGIN');

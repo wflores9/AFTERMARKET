@@ -1,3 +1,4 @@
+import {readSqliteDerivatives} from './derivatives-sqlite.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {historicalContext} from './research-history.mjs';
 
@@ -10,6 +11,7 @@ export function loadSqliteResearch(path, options, policy) {
   try {
     db.exec('PRAGMA query_only=ON; BEGIN');
     assertSqliteScope(db, policy.scope);
+    if(options.derivatives)return {histories:[],derivatives:readSqliteDerivatives(db,options,policy),competition:policy.scope,staleMs:policy.staleMs};
     const rows = db.prepare('SELECT pool, observed, payload FROM observations WHERE observed BETWEEN ? AND ? ORDER BY pool, observed LIMIT 5001')
       .all(new Date(policy.oldest).toISOString(), options.knowledgeAsOf ?? options.asOf);
     if (rows.length > 5000) throw Error('Research row limit');

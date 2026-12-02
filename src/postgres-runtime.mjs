@@ -1,3 +1,4 @@
+import {readPostgresDerivatives} from './derivatives-postgres.mjs';
 import {postgresHistories} from './postgres-read.mjs';
 import {readHistoricalContext} from './postgres-research.mjs';
 
@@ -40,6 +41,12 @@ export async function loadPostgresResearch(pool, options, policy) {
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     await client.query("SET LOCAL statement_timeout = '8s'");
     await assertDatabaseScope(client, policy.scope);
+    if(options.derivatives){
+      const derivatives=await readPostgresDerivatives(client,options,policy);
+      await client.query('COMMIT');
+      client.release();
+      return {histories:[],derivatives,competition:policy.scope,staleMs:policy.staleMs};
+    }
     const source = await postgresHistories(client.query.bind(client), {
       ...options, asOf:options.knowledgeAsOf??options.asOf, maxRows:5000, oldest:new Date(policy.oldest).toISOString()
     });

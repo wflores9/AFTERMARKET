@@ -53,10 +53,11 @@ export function terminalHandler({database='data/market.sqlite',clock=Date.now,or
         const {historical}=await load({pool,asOf:new Date(cutoff).toISOString(),includeEvidence:true});
         return json(200,researchEvidenceByProduct(historical));
       }
-      if(['/api/atlas','/api/autopsy','/api/studio','/api/intelligence'].includes(url.pathname)){
+      if(['/api/atlas','/api/autopsy','/api/studio','/api/intelligence','/api/derivatives'].includes(url.pathname)){
         let params;try{params=researchParams(url,{now:clock(),demo});}catch{return json(400,{error:'invalid research query'});}
         if((!demo||url.pathname!=='/api/atlas'||url.searchParams.has('asOf'))&&!entitlement(accountContext(accessStore,req,clock()),'replay',policy))return json(403,{error:'research unavailable for this plan'});
         if(!demo&&(!privateResearch||!postgres&&!existsSync(database)))return json(503,{state:'no-dataset',error:'No authorized market database is available.'});
+        if(!demo&&url.pathname==='/api/derivatives'&&(env.AM_COMPETITION!=='solana-competition'||env.AM_DERIVATIVES_RESEARCH_AUTHORIZED!=='yes'))return json(503,{state:'unavailable'});
         if(!demo&&!allowed())return json(403,{error:'Private research access required'});
         const response=await researchResponse(url.pathname,params,{demo,load});
         if(!demo){

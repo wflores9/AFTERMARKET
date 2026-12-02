@@ -1,3 +1,4 @@
+import {hasDerivativeTable} from './derivatives-sqlite.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {assertSqliteScope} from './sqlite-research.mjs';
 
@@ -7,6 +8,7 @@ export function purgeSqlite(path, {scope, oldest, now=Date.now()}) {
   try {
     db.exec('PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE');
     assertSqliteScope(db,scope);
+    if(hasDerivativeTable(db))db.prepare('DELETE FROM derivative_evidence WHERE scope=? AND observed<?').run(scope,new Date(oldest).toISOString());
     db.exec('DROP TRIGGER observations_no_delete');
     db.prepare('DELETE FROM observations WHERE observed<?').run(new Date(oldest).toISOString());
     db.prepare('DELETE FROM historical_bars WHERE timestamp<?').run(Math.ceil(oldest/1000));

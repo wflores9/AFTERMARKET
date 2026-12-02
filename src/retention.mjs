@@ -1,6 +1,6 @@
 const DAY = 86400000;
 const competitions = ['coingecko-hackathon', 'solana-competition'];
-const actions = ['collect', 'research', 'backup', 'commercial'];
+const actions = ['collect', 'derivatives-collect', 'research', 'backup', 'commercial'];
 const iso = value => typeof value === 'string' && Number.isFinite(Date.parse(value)) &&
   new Date(value).toISOString() === value;
 
@@ -44,6 +44,7 @@ export function researchDeadline(source, policy) {
   for(const row of source.attributions??[])include(Date.parse(row.observedAt));
   for(const row of source.historical?.bars??[])include(row.timestamp*1000);
   for(const epoch of source.historical?.conflicts??[])include(epoch*1000);
+  for(const row of source.derivatives??[])include(Date.parse(row.observedAt));
   if(source.rpc)include(Date.parse(source.rpc.observedAt));
   if(!Number.isFinite(deadline))throw Error('Invalid research retention boundary');
   return deadline;

@@ -19,7 +19,7 @@ function expireView(key, until, clear){
 }
 function clearPrivateViews(){
   accessRevision++;
-  for(const id of ['intel-result','studio-result','autopsy-result']){
+  for(const id of ['intel-result','studio-result','autopsy-result','derivative-result']){
     expireView(id);
     $(id).replaceChildren();
   }
@@ -210,3 +210,28 @@ function renderIntelligence(out,data){
 researchForm('intel-form','intel-result','/api/intelligence',()=>{const p={days:$('intel-days').value};if($('intel-knowledge').value)p.knowledgeAsOf=new Date($('intel-knowledge').value+'Z').toISOString();if($('intel-pool').value.trim())p.pool=$('intel-pool').value.trim();return p;},renderIntelligence);
 $('demo-example').addEventListener('click',()=>{if(demo)$('intel-pool').value=demo.demoPool;});
 $('intel-download').addEventListener('click',()=>{if(!intelReport||intelReport.datasetMode!=='synthetic-demo')return;const url=URL.createObjectURL(new Blob([JSON.stringify(intelReport,null,2)+'\n'],{type:'application/json'}));const a=el('a');a.href=url;a.download='aftermarket-synthetic-research.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
+
+
+researchForm('derivative-form','derivative-result','/api/derivatives',()=>{
+ const query={};
+ const market=$('derivative-market').value.trim(),known=$('derivative-knowledge').value;
+ if(market)query.market=market;
+ if(known)query.knowledgeAsOf=new Date(known+'Z').toISOString();
+ return query;
+},(out,data)=>{
+ out.replaceChildren();
+ modeLabel(out,data);
+ out.append(el('p','Observation cutoff '+data.asOf+' · Knowledge cutoff '+data.knowledgeAsOf));
+ if(!data.markets.length)out.append(el('p','No eligible derivative observations.'));
+ for(const market of data.markets){
+  out.append(el('h3',market.market+' · '+market.kind),
+   el('p',market.source+' · '+market.state+' · '+market.observedAt+' · Known '+market.knownAt));
+  const measures=Object.entries(market.metrics).map(([key,metric])=>[key,metric.value+' × 10^−'+metric.scale,metric.unit,market.state]);
+  for(const [key,metric] of Object.entries(market.measurements)){
+   measures.push([key,metric.value??'—',metric.unit??'—',metric.state]);
+  }
+  out.append(researchTable(['Measure','Value','Units','Evidence'],measures));
+  if(market.outcome)out.append(el('p','Reported result '+market.outcome.result+' · '+market.outcome.state+' · '+market.outcome.resolvedAt));
+  if(market.kind==='prediction')out.append(el('p','Quoted prices are expressed relative to payout and carry no probability calibration.'));
+ }
+});

@@ -1,9 +1,11 @@
+import {derivativeReport,syntheticDerivatives} from './derivatives-research.mjs';
+import {identifier} from './derivatives.mjs';
 import {makeRecord} from './research-ledger.mjs';
 import {intelligence, fingerprint} from './intelligence.mjs';
 import {atlasFromHistories,ADDRESS} from './atlas-core.mjs';
 import {autopsy,studio} from './research.mjs';
 import {demoHistories,DEMO_CUTOFF,DEMO_POOL,DEMO_MINT} from './demo.mjs';
-const allowed=new Map([['/api/atlas',['asOf','mint']],['/api/autopsy',['asOf','pool']],['/api/studio',['asOf','days','venue','band','quoteMint']],['/api/intelligence',['asOf','knowledgeAsOf','days','pool']]]);
+const allowed=new Map([['/api/derivatives',['asOf','knowledgeAsOf','market']],['/api/atlas',['asOf','mint']],['/api/autopsy',['asOf','pool']],['/api/studio',['asOf','days','venue','band','quoteMint']],['/api/intelligence',['asOf','knowledgeAsOf','days','pool']]]);
 const iso=s=>typeof s==='string'&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString()===s;
 export function researchParams(url,{now=Date.now(),demo=false}={}){
   const keys=allowed.get(url.pathname);
@@ -18,10 +20,16 @@ export function researchParams(url,{now=Date.now(),demo=false}={}){
   if(url.pathname==='/api/autopsy'&&!pool)throw Error('pool required');
   const rawDays=url.searchParams.get('days')??'7',days=Number(rawDays),venue=url.searchParams.get('venue'),band=url.searchParams.get('band');
   if(!/^\d{1,2}$/.test(rawDays)||days<1||days>90||venue!==null&&venue.length>120||band!==null&&!['under-1k','1k-10k','10k-100k','100k-plus','unknown'].includes(band))throw Error('invalid research filters');
-  return {asOf,knowledgeAsOf,mint,pool,quoteMint,horizonDays:days,venue,band};
+  const market=url.searchParams.get('market');
+  if(market!==null&&!identifier(market))throw Error('invalid derivatives market');
+  return {asOf,knowledgeAsOf,market,mint,pool,quoteMint,horizonDays:days,venue,band};
 }
 export async function researchResponse(path,params,{load,demo=false}){
   if(!allowed.has(path))throw Error('invalid route');
+  if(path==='/api/derivatives'){
+    const source=demo?{derivatives:syntheticDerivatives()}:await load({...params,derivatives:true});
+    return derivativeReport(source.derivatives,params,{demo,staleMs:source.staleMs});
+  }
   const source=demo?{histories:demoHistories(),observationCount:null}:await load({...params,includeEvidence:path==='/api/intelligence'});
   const histories=source.histories.map(history=>history.filter(p=>p.observedAt<=(params.knowledgeAsOf??params.asOf))).filter(history=>history.length);
   let result;

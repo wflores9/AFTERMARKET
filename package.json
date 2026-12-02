@@ -20,7 +20,8 @@
     "ledger": "node src/ledger-cli.mjs",
     "data:ops": "node src/data-ops-cli.mjs",
     "import:history": "node src/historical-import-cli.mjs",
-    "import:attribution": "node src/attribution-cli.mjs"
+    "import:attribution": "node src/attribution-cli.mjs",
+    "derivatives": "node src/derivatives-cli.mjs"
   },
   "dependencies": {
     "pg": "8.23.1"

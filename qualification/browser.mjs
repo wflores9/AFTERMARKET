@@ -66,6 +66,12 @@ test('local Chromium synthetic terminal',async t=>{
           await page.getByRole('button',{name:'Run intelligence'}).click();
           await page.getByText('invalid research query',{exact:true}).waitFor();
           assert.equal(await page.locator('#intel-download').isVisible(),false);
+          await page.getByRole('button',{name:'Read derivatives'}).click();
+          const derivatives=page.locator('#derivative-result');
+          await derivatives.getByRole('heading',{name:'fixture-perp · perpetual'}).waitFor();
+          assert.ok(await derivatives.getByRole('heading',{name:'fixture-prediction · prediction'}).isVisible());
+          assert.ok(await derivatives.getByText('SYNTHETIC DATA',{exact:false}).isVisible());
+          assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
           assert.deepEqual(errors,[]);
           assert.deepEqual(external,[]);
         } finally {await page.close();}

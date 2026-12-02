@@ -21,7 +21,8 @@ export function edgeHandler({load=liveHistories,clock=Date.now}={}){
     if(!demo){try{rights=retention(env,'research',clock());}catch{}}
     const live=!!rights&&env.AM_DATASET_MODE==='observed'&&env.AM_OBSERVED_DATA_AUTHORIZED==='yes'&&env.AM_REDISTRIBUTION_AUTHORIZED==='yes'&&env.AM_HYPERDRIVE_ORIGIN_VERIFIED==='yes'&&!!env.MARKET_READ?.connectionString&&env.AM_PRIVATE_RESEARCH_AUTHORIZED==='yes'&&typeof env.AM_RESEARCH_TOKEN==='string'&&typeof env.RESEARCH_LIMIT?.limit==='function';
     if(url.pathname==='/api/account')return json(200,{signedIn:false,plan:'explorer',billingEnabled:false,commercialEnabled:false,features:{atlas:demo,replay:demo,export:false,api:false},accountAvailable:false,privateResearch:!!live});
-    if(['/api/atlas','/api/autopsy','/api/studio','/api/intelligence'].includes(url.pathname)){
+    if(['/api/atlas','/api/autopsy','/api/studio','/api/intelligence','/api/derivatives'].includes(url.pathname)){
+      if(!demo&&url.pathname==='/api/derivatives'&&(env.AM_COMPETITION!=='solana-competition'||env.AM_DERIVATIVES_RESEARCH_AUTHORIZED!=='yes'))return json(503,{state:'unavailable'});
       if(!demo&&!live)return json(503,{state:'no-dataset',error:'Production data service not authorized'});
       let params;try{params=researchParams(url,{now:clock(),demo});}catch{return json(400,{error:'invalid research query'});}
       // A separate private operator API; never grants guest/browser access.

@@ -5,6 +5,7 @@ import {chmod,lstat,mkdir,mkdtemp,open,readFile,realpath,rename,rm,writeFile} fr
 import {dirname,join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {execFileSync} from 'node:child_process';
+import {hasDerivativeTable} from './derivatives-sqlite.mjs';
 import {assertSqliteScope} from './sqlite-research.mjs';
 import {assertDatabaseScope,openPostgres,postgresConfig} from './postgres-runtime.mjs';
 
@@ -39,7 +40,7 @@ function sqliteFacts(path, scope) {
       OR observed IS NOT json_extract(payload,'$.observedAt') LIMIT 1`).get() ||
       db.prepare(`SELECT 1 FROM historical_bars WHERE pool IS NOT json_extract(payload,'$.pool')
       OR timestamp IS NOT json_extract(payload,'$.timestamp') OR digest IS NOT json_extract(payload,'$.digest') LIMIT 1`).get())throw Error('SQLite record identity failure');
-    return {
+    const baseline={
       schema:createHash('sha256').update(JSON.stringify(schema)).digest('hex'),
       observations:db.prepare('SELECT count(*) AS n FROM observations').get().n,
       bars:db.prepare('SELECT count(*) AS n FROM historical_bars').get().n,
@@ -49,6 +50,9 @@ function sqliteFacts(path, scope) {
         UNION ALL SELECT CAST(round((julianday(min(started)) - 2440587.5)*86400000) AS INTEGER) FROM attempts
       )`).get().at
     };
+    if(!hasDerivativeTable(db))return baseline;
+    const extra=db.prepare("SELECT count(*) AS derivatives, min(round(unixepoch(observed,'subsec')*1000)) AS oldest FROM derivative_evidence").get();
+    return derivativeFacts(baseline,extra);
   } finally {db.close();}
 }
 
@@ -80,6 +84,15 @@ const pgFactsSql=`SELECT json_build_object(
   'migrations',(SELECT json_object_agg(path,sha256 ORDER BY path) FROM aftermarket.schema_migrations)
 ) AS facts`;
 
+const pgDerivativeFactsSql=`SELECT json_build_object(
+  'derivatives',count(*),'oldest',floor(extract(epoch FROM min(observed_at))*1000)) AS facts
+  FROM aftermarket.derivative_evidence`;
+
+function derivativeFacts(baseline,extra){
+  const [oldest]=[baseline.oldest,extra.oldest].filter(at=>at!==null).sort((a,b)=>a-b);
+  return {...baseline,oldest:oldest??null,derivatives:extra.derivatives};
+}
+
 function pgTool(command,args,env={},timeout=120000) {
   const opts={encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout,maxBuffer:4*1024*1024,
     env:{PATH:process.env.PATH,LANG:'C',PGCONNECT_TIMEOUT:'5',...env}};
@@ -101,7 +114,11 @@ export async function capturePostgresSnapshot(pool,scope,dump) {
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     await client.query("SET LOCAL idle_in_transaction_session_timeout='150s'");
     await assertDatabaseScope(client,scope);
-    const {rows:[{facts}]}=await client.query(pgFactsSql);
+    let {rows:[{facts}]}=await client.query(pgFactsSql);
+    if(Object.hasOwn(facts.migrations,'sql/rc04-derivatives.sql')){
+      const {rows:[extra]}=await client.query(pgDerivativeFactsSql);
+      facts=derivativeFacts(facts,extra.facts);
+    }
     const {rows:[{id}]}=await client.query('SELECT pg_export_snapshot() AS id');
     await dump(id);
     await client.query('COMMIT');
@@ -142,13 +159,15 @@ export async function withIsolatedPostgres(work, run) {
 async function postgresRestore(path, work) {
   return withIsolatedPostgres(work,({tool})=>{
     tool('pg_restore',['--dbname=postgres','--no-password','--no-owner','--no-acl','--exit-on-error','--single-transaction',path]);
-    return JSON.parse(tool('psql',['-X','-At','-v','ON_ERROR_STOP=1','-c',pgFactsSql]));
+    const read=sql=>JSON.parse(tool('psql',['-X','-At','-v','ON_ERROR_STOP=1','-c',sql]));
+    const facts=read(pgFactsSql);
+    return Object.hasOwn(facts.migrations,'sql/rc04-derivatives.sql')?derivativeFacts(facts,read(pgDerivativeFactsSql)):facts;
   });
 }
 
 function validateFacts(facts, kind, rights) {
   if (!(facts.oldest===null||Number.isSafeInteger(facts.oldest)&&facts.oldest>=rights.oldest) ||
-      kind==='postgres'&&(facts.scope!==rights.scope||facts.invalid!==0||!facts.schema||!facts.constraints||!facts.triggers||Object.keys(facts.migrations??{}).length!==4))throw Error('Backup has expired or inconsistent records');
+      kind==='postgres'&&(facts.scope!==rights.scope||facts.invalid!==0||!facts.schema||!facts.constraints||!facts.triggers||![4,5].includes(Object.keys(facts.migrations??{}).length)))throw Error('Backup has expired or inconsistent records');
 }
 
 export async function createBackup({kind,root,source,key,rights,clock=Date.now,snapshot=postgresSnapshot}) {
