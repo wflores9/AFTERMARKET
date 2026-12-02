@@ -47,10 +47,12 @@ const tests=['--import',offlineFetch,'--test'];
 const syntax=files.sort().map(path=>step('syntax '+path,['--check',path]));
 const pass=syntax.every(Boolean)&&[
   step('complete dependency lock metadata',['scripts/verify-lock.mjs']),
+  step('repository history secret scan',['scripts/scan-history.mjs']),
   step('fixture regression',[...tests,'--test-concurrency=1',...readdirSync('test').filter(name=>name.endsWith('.test.mjs')).sort().map(name=>join('test',name))]),
   step('isolated PostgreSQL and restore',[...tests,'qualification/postgres.mjs']),
   step('desktop, tablet and mobile browser',[...tests,'qualification/browser.mjs']),
-  step('Cloudflare candidate bundle',['node_modules/vite/bin/vite.js','build'])
+  step('Cloudflare candidate bundle',['node_modules/vite/bin/vite.js','build']),
+  step('local workerd smoke',[...tests,'qualification/worker.mjs'])
 ].every(Boolean)&&clean();
 const report={commit:expected,node:process.version,pass,steps,
   scope:'Local source, fixtures, disposable PostgreSQL, browser and build',

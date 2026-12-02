@@ -6,7 +6,7 @@ import {atlasFromHistories,ADDRESS} from './atlas-core.mjs';
 import {autopsy,studio} from './research.mjs';
 import {demoHistories,DEMO_CUTOFF,DEMO_POOL,DEMO_MINT} from './demo.mjs';
 const allowed=new Map([['/api/derivatives',['asOf','knowledgeAsOf','market']],['/api/atlas',['asOf','mint']],['/api/autopsy',['asOf','pool']],['/api/studio',['asOf','days','venue','band','quoteMint']],['/api/intelligence',['asOf','knowledgeAsOf','days','pool']]]);
-const iso=s=>typeof s==='string'&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString()===s;
+const iso=s=>typeof s==='string'&&s.length===24&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString()===s;
 export function researchParams(url,{now=Date.now(),demo=false}={}){
   const keys=allowed.get(url.pathname);
   if(!keys||url.search.length>512||[...url.searchParams.keys()].some(k=>!keys.includes(k)||url.searchParams.getAll(k).length!==1))throw Error('invalid query');
@@ -72,5 +72,5 @@ export async function researchResponse(path,params,{load,demo=false}){
     return {datasetMode:report.datasetMode,report,recordSha256:makeRecord(report).recordSha256,
       ...(demo?{demoPool:DEMO_POOL,demoCutoff:DEMO_CUTOFF}:{})};
   }
-  return {...result,observationCount:demo?histories.flat().filter(p=>p.observedAt<=params.asOf).length:source.observationCount,datasetMode:demo?'synthetic-demo':'observed',...(demo?{scope:'SYNTHETIC DEMONSTRATION — not real Solana or CoinGecko observations',demoPool:DEMO_POOL,demoMint:DEMO_MINT,demoCutoff:DEMO_CUTOFF}:{})};
+  return {...result,competition:demo?null:source.competition??null,observationCount:demo?histories.flat().filter(p=>p.observedAt<=params.asOf).length:source.observationCount,datasetMode:demo?'synthetic-demo':'observed',...(demo?{scope:'SYNTHETIC DEMONSTRATION — not real Solana or CoinGecko observations',demoPool:DEMO_POOL,demoMint:DEMO_MINT,demoCutoff:DEMO_CUTOFF}:{})};
 }

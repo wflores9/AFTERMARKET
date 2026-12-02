@@ -10,8 +10,10 @@ function expireView(key, until, clear){
   clearTimeout(expirations.get(key));
   expirations.delete(key);
   if(!until)return;
+  const deadline=Date.parse(until);
+  if(!Number.isFinite(deadline)){clear();return;}
   const check=()=>{
-    const left=Date.parse(until)-Date.now();
+    const left=deadline-Date.now();
     if(left<=0){expirations.delete(key);clear();return;}
     expirations.set(key,setTimeout(check,Math.min(left,2147483647)));
   };
@@ -19,6 +21,18 @@ function expireView(key, until, clear){
 }
 function clearPrivateViews(){
   accessRevision++;
+  request++;
+  expireView('atlas');
+  result=null;
+  $('dataset-summary').hidden=true;
+  $('dataset-summary').replaceChildren();
+  $('age-profile').replaceChildren();
+  $('evidence').replaceChildren();
+  $('status').textContent='Research view cleared.';
+  $('scope').textContent='Discovered pools only';
+  intelReport=null;
+  $('intel-download').hidden=true;
+  render();
   for(const id of ['intel-result','studio-result','autopsy-result','derivative-result']){
     expireView(id);
     $(id).replaceChildren();
@@ -37,6 +51,11 @@ $('research-lock').addEventListener('click',()=>{
   $('research-lock').hidden=true;
   clearPrivateViews();
   load();
+});
+window.addEventListener('pagehide',()=>{
+  researchToken=null;
+  $('research-lock').hidden=true;
+  clearPrivateViews();
 });
 const measureNames={medianRetentionPct:'Liquidity retained',observedActivePct:'Observed activity',activityCoveragePct:'Activity coverage',retentionCoveragePct:'Retention coverage'};
 function coverage(c,m){return m==='medianRetentionPct'||m==='retentionCoveragePct'?c.retentionCoveragePct:c.activityCoveragePct;}
@@ -117,8 +136,16 @@ researchForm('studio-form','studio-result','/api/studio',()=>{const p={days:$('s
 
 const usd=n=>typeof n==='number'&&Number.isFinite(n)?n.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2}):'—';
 function metricGrid(items){const grid=el('div',undefined,'research-metrics');for(const [name,value] of items){const item=el('div',undefined,'research-metric');item.append(el('small',name),el('strong',value));grid.append(item);}return grid;}
-function researchTable(head,rows){const wrap=el('div',undefined,'table-wrap'),table=el('table'),thead=el('thead'),tr=el('tr');for(const h of head)tr.append(el('th',h));thead.append(tr);table.append(thead);const body=el('tbody');for(const row of rows){const r=el('tr');for(const v of row)r.append(el('td',v));body.append(r);}table.append(body);wrap.append(table);return wrap;}
-function modeLabel(out,data){if(data.datasetMode==='synthetic-demo')out.append(el('p','SYNTHETIC DATA — demonstration only','demo-label'));}
+function researchTable(head,rows){const wrap=el('div',undefined,'table-wrap'),table=el('table'),thead=el('thead'),tr=el('tr');wrap.tabIndex=0;wrap.setAttribute('role','region');wrap.setAttribute('aria-label','Scrollable research table · '+head.join(', '));for(const h of head){const th=el('th',h);th.scope='col';tr.append(th);}thead.append(tr);table.append(thead);const body=el('tbody');for(const row of rows){const r=el('tr');for(const v of row)r.append(el('td',v));body.append(r);}table.append(body);wrap.append(table);return wrap;}
+function modeLabel(out,data){
+ if(data.datasetMode==='synthetic-demo')out.append(el('p','SYNTHETIC DATA — demonstration only','demo-label'));
+ if(data.datasetMode==='observed'&&data.competition==='coingecko-hackathon'){
+  const link=el('a','Data provided by CoinGecko');
+  link.href='https://www.coingecko.com/en/api';
+  const credit=el('p',undefined,'provider-attribution');
+  credit.append(link);out.append(credit);
+ }
+}
 function renderAutopsy(out,d){
   out.replaceChildren();modeLabel(out,d);
   if(d.state!=='observed'){out.append(el('p','No pool observations at this cutoff.'));return;}
@@ -150,7 +177,9 @@ $('quote-file').addEventListener('change',async()=>{
 });
 
 function renderDatasetSummary(data){
-  const s=$('dataset-summary');s.replaceChildren(metricGrid([['Dataset',data.datasetMode==='synthetic-demo'?'Synthetic demo':'Observed'],['Discovered pools',data.poolCount],['Observations',data.observationCount],['Cohort groups',data.groups.length]]));s.hidden=false;
+  const s=$('dataset-summary');s.replaceChildren(metricGrid([['Dataset',data.datasetMode==='synthetic-demo'?'Synthetic demo':'Observed'],['Discovered pools',data.poolCount],['Observations',data.observationCount],['Cohort groups',data.groups.length]]));
+  if(data.datasetMode==='observed')modeLabel(s,data);
+  s.hidden=false;
 }
 function renderAgeProfile(group,measure,selectedDay){
   const out=$('age-profile');out.replaceChildren();
@@ -176,7 +205,7 @@ function renderAgeProfile(group,measure,selectedDay){
 let intelReport=null;
 $('intel-form').addEventListener('submit',()=>{intelReport=null;$('intel-download').hidden=true;});
 function renderIntelligence(out,data){
- const r=data.report;intelReport=r.datasetMode==='synthetic-demo'?r:null;out.replaceChildren();modeLabel(out,data);
+ const r=data.report;intelReport=r.datasetMode==='synthetic-demo'?r:null;out.replaceChildren();modeLabel(out,{...data,competition:r.competition});
  const o=r.observatory;
  const status=r.evidence.status;
  out.append(researchTable(['Product','Evidence','Calculation','Freshness','Verification'],
@@ -263,6 +292,7 @@ function renderDislocation(out,report){
  nav.setAttribute('aria-label','Dislocation research views');
  const panel=el('div',undefined,'dislocation-panel');
  const evidence=new Map(report.evidence.map(row=>[row.receiptDigest,row]));
+ out.append(el('p','Scroll tables sideways to inspect every column on narrow screens.','table-hint'));
  out.append(el('p','Observation cutoff '+report.asOf+' · Knowledge cutoff '+report.knowledgeAsOf),nav,panel);
  const stamp=el('details',undefined,'dislocation-evidence');
  stamp.append(el('summary','Research fingerprint'),el('code',report.fingerprint,'fingerprint'));

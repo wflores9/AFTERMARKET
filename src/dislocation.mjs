@@ -28,10 +28,10 @@ function decimal(n,d=1n,places=8){
   return (negative&&rounded?'-':'')+whole+(fraction?'.'+fraction:'');
 }
 const missing=reason=>({state:'unavailable',value:null,reason,sources:[]});
-function calculation(n,d,unit,rows,asOf,staleMs){
+function calculation(n,d,unit,rows,asOf,staleMs,contemporaneous){
   if(!d)return missing('A positive reference is required.');
   const anchor=rows.at(-1);
-  return {state:asOf-time(anchor)>staleMs?'stale':'calculated',
+  return {state:(contemporaneous?rows.some(r=>asOf-time(r)>staleMs):asOf-time(anchor)>staleMs)?'stale':'calculated',
     verification:rows.every(r=>r.finality==='finalized')?'observed':'unverified',
     value:decimal(n,d),unit,at:anchor.observedAt,sources:[...new Set(rows.map(id))]};
 }
@@ -67,9 +67,9 @@ export function dislocationReport(rows,{asOf,knowledgeAsOf,market=null},{demo,st
     groups.get(key).push(row);
   }
   const evidence=new Map();
-  const calc=(n,d,unit,inputs)=>{
+  const calc=(n,d,unit,inputs,contemporaneous=false)=>{
     for(const row of inputs)evidence.set(id(row),row);
-    return calculation(n,d,unit,inputs,end,staleMs);
+    return calculation(n,d,unit,inputs,end,staleMs,contemporaneous);
   };
   const ambiguity=series=>series.flatMap(r=>r.ambiguous??[]).map(r=>{evidence.set(id(r),r);return id(r);});
   const latestPair=series=>{
@@ -128,7 +128,7 @@ export function dislocationReport(rows,{asOf,knowledgeAsOf,market=null},{demo,st
         const spot=comparable(spotSeries.get(asset),mark);
         if(spot)aligned.push({spot,mark,n:raw(mark.metrics.mark)-raw(spot.metrics.spot),d:raw(spot.metrics.spot)});
       }
-      const basisSeries=aligned.map(p=>calc(p.n*10000n,p.d,'bps',[p.spot,p.mark]));
+      const basisSeries=aligned.map(p=>calc(p.n*10000n,p.d,'bps',[p.spot,p.mark],true));
       const last=aligned.at(-1);
       const anchor=marks.at(-1);
       const peers=[];
@@ -137,7 +137,7 @@ export function dislocationReport(rows,{asOf,knowledgeAsOf,market=null},{demo,st
           const peer=comparable(other,anchor);
           if(peer&&peer.asset===asset&&channel(peer)!==channel(anchor)){
             const m=raw(anchor.metrics.mark),p=raw(peer.metrics.mark);
-            peers.push({peer:peer.source+' / '+peer.market,...calc((m-p)*10000n,p,'bps',[peer,anchor])});
+            peers.push({peer:peer.source+' / '+peer.market,...calc((m-p)*10000n,p,'bps',[peer,anchor],true)});
           }
         }
       }
@@ -171,7 +171,7 @@ export function dislocationReport(rows,{asOf,knowledgeAsOf,market=null},{demo,st
       views.stress={series:[],metrics:{historicalExtreme:extreme?calc(extreme.n*10000n,extreme.d,'bps',[extreme.spot,extreme.mark]):baseline},
         scenarios:last&&last.mark===anchor?[-5,5,10].map(shock=>{
           const shocked=last.d*BigInt(100+shock);
-          return {shock,assumption:'Spot shock (%), mark held fixed',...calc((raw(last.mark.metrics.mark)*100n-shocked)*10000n,shocked,'bps',[last.spot,last.mark])};
+          return {shock,assumption:'Spot shock (%), mark held fixed',...calc((raw(last.mark.metrics.mark)*100n-shocked)*10000n,shocked,'bps',[last.spot,last.mark],true)};
         }):[]};
     }else{
       const quotes=samples(history,r=>supports(r,'buyYes'));

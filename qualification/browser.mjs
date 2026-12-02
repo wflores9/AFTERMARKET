@@ -37,6 +37,18 @@ test('local Chromium synthetic terminal',async t=>{
           assert.equal(response.status(),200);
           await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('9 observed pools'));
           assert.ok(await page.getByText('SYNTHETIC DEMONSTRATION',{exact:true}).isVisible());
+          const screenshots=process.env.AM_QUALIFICATION_SCREENSHOTS;
+          if(screenshots)await mkdir(screenshots,{recursive:true,mode:0o700});
+          async function capture(selector,name){
+            if(!screenshots)return;
+            const file=join(screenshots,device+'-'+name+'.png');
+            const bytes=await page.locator(selector).screenshot({path:file,animations:'disabled'});
+            t.diagnostic(file+' SHA-256 '+createHash('sha256').update(bytes).digest('hex'));
+          }
+          assert.ok(await page.locator('#matrix tbody button').first().isVisible());
+          await page.locator('#matrix tbody button').first().click();
+          assert.ok(await page.locator('#age-profile').isVisible());
+          if(device==='desktop')await capture('#atlas','long-tail-atlas');
           await page.locator('#demo-example').click();
           const [api]=await Promise.all([
             page.waitForResponse(r=>new URL(r.url()).pathname==='/api/intelligence'),
@@ -57,6 +69,7 @@ test('local Chromium synthetic terminal',async t=>{
             assert.ok(await page.locator('#intel-result').getByRole('heading',{name:product,exact:false}).isVisible());
             assert.equal(report.evidence.status[product].calculated,true);
           }
+          if(device==='desktop')await capture('#intelligence','long-tail-cohorts');
           assert.ok(await page.locator('#intel-download').isVisible());
           const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#intel-download').click()]);
           const downloaded=await readFile(await download.path());
@@ -78,30 +91,47 @@ test('local Chromium synthetic terminal',async t=>{
           await derivatives.getByRole('heading',{name:'fixture-perp · perpetual'}).waitFor();
           assert.ok(await derivatives.getByRole('heading',{name:'fixture-prediction · prediction'}).isVisible());
           assert.ok(await derivatives.getByText('SYNTHETIC DATA',{exact:false}).isVisible());
-          const screenshots=process.env.AM_QUALIFICATION_SCREENSHOTS;
-          if(screenshots)await mkdir(screenshots,{recursive:true,mode:0o700});
           for(const name of ['Funding Intelligence','Basis Monitor','Liquidation Intelligence','Probability Intelligence','Market Depth','Stress Lab']){
             await derivatives.getByRole('button',{name,exact:true}).click();
             await derivatives.getByRole('heading',{name,exact:true}).waitFor();
             if(name==='Funding Intelligence'){
               await derivatives.getByText('Compare historical observations',{exact:true}).first().click();
               await derivatives.getByText(/Inspect [0-9]+ source receipts/).first().click();
+              const table=derivatives.getByRole('region',{name:/Scrollable research table/}).first();
+              await table.focus();
+              assert.equal(await table.evaluate(node=>node===document.activeElement),true);
               assert.ok(await derivatives.getByRole('img',{name:/sampled observations chart/}).first().isVisible());
             }
             if(name==='Probability Intelligence'){
               assert.ok(await derivatives.getByText(/independently verified settlement unavailable/).isVisible());
             }
             if(screenshots&&(device==='desktop'||name==='Funding Intelligence'||name==='Stress Lab')){
-              const slug=name.toLowerCase().replaceAll(' ','-');
-              const file=join(screenshots,device+'-'+slug+'.png');
-              const bytes=await page.locator('#derivatives').screenshot({path:file,animations:'disabled'});
-              t.diagnostic(file+' SHA-256 '+createHash('sha256').update(bytes).digest('hex'));
+              await capture('#derivatives',name.toLowerCase().replaceAll(' ','-'));
             }
           }
           await page.locator('#derivative-asof').fill('2026-11-30T23:56');
           await page.getByRole('button',{name:'Read derivatives'}).click();
           await derivatives.getByText('Unavailable for these cutoffs and market scope.',{exact:true}).waitFor();
+          let finishRequest,markRequested;
+          const requested=new Promise(resolve=>{markRequested=resolve;});
+          await page.route('**/api/derivatives?*',route=>new Promise(resolve=>{
+            finishRequest=async()=>{
+              await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Research service unavailable'})});
+              resolve();
+            };
+            markRequested();
+          }));
+          await page.getByRole('button',{name:'Read derivatives'}).click();
+          await derivatives.getByText('Loading research…',{exact:true}).waitFor();
+          await requested;
+          await finishRequest();
+          await derivatives.getByText('Research service unavailable',{exact:true}).waitFor();
           assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+          const visibleTable=page.locator('#intel-result [role=region]').first();
+          await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+          assert.equal(await page.locator('#matrix tbody tr').count(),0);
+          assert.equal(await page.locator('#derivative-result').textContent(),'');
+          assert.equal(await visibleTable.count(),0);
           assert.deepEqual(errors,[]);
           assert.deepEqual(external,[]);
         } finally {await page.close();}

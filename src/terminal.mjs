@@ -48,10 +48,10 @@ export function terminalHandler({database='data/market.sqlite',clock=Date.now,or
         if(!privateResearch)return json(503,{state:'unavailable'});
         if(!allowed())return json(403,{error:'Private research access required'});
         if(!entitlement(accountContext(accessStore,req,clock()),'replay',policy))return json(403,{error:'research unavailable for this plan'});
-        const pool=url.searchParams.get('pool'),cutoff=Number(url.searchParams.get('cutoff'));
-        if(!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(pool??'')||[...url.searchParams].length!==2||!url.searchParams.has('cutoff')||!Number.isSafeInteger(cutoff)||cutoff<0||cutoff>clock())return json(400,{error:'invalid scope'});
+        const pool=url.searchParams.get('pool'),rawCutoff=url.searchParams.get('cutoff'),cutoff=Number(rawCutoff);
+        if(!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(pool??'')||[...url.searchParams].length!==2||!/^\d{1,13}$/.test(rawCutoff??'')||!Number.isSafeInteger(cutoff)||cutoff<0||cutoff>clock())return json(400,{error:'invalid scope'});
         const {historical}=await load({pool,asOf:new Date(cutoff).toISOString(),includeEvidence:true});
-        return json(200,researchEvidenceByProduct(historical));
+        return json(200,researchEvidenceByProduct(historical),{'Research-Valid-Until':new Date(deadline).toISOString()});
       }
       if(['/api/atlas','/api/autopsy','/api/studio','/api/intelligence','/api/derivatives'].includes(url.pathname)){
         let params;try{params=researchParams(url,{now:clock(),demo});}catch{return json(400,{error:'invalid research query'});}

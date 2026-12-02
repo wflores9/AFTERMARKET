@@ -36,3 +36,7 @@ a{color:var(--accent)}.skip{position:absolute;left:12px;top:-100px;background:va
 .dislocation-chart figcaption { margin: .5rem 0; overflow-wrap: anywhere; font-size: .85rem; }
 .dislocation-evidence { margin: .7rem 0; overflow-wrap: anywhere; }
 .dislocation-evidence summary { cursor: pointer; }
+
+.table-wrap:focus-visible { outline: 2px solid #117865; outline-offset: 3px; }
+.table-hint { display: none; }
+@media (max-width: 700px) { .table-hint { display: block; font-size: .85rem; } }

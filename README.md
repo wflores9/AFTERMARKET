@@ -15,3 +15,12 @@ See the [data plane](docs/rc04-production-data.md), [data rights and operations]
 ## RC 04.7 derivatives infrastructure
 
 The Derivatives evidence section shows synthetic perpetual and prediction-market fixtures in the local demo. See the [RC 04.7 engineering report](docs/rc047-engineering-report.md) for data contracts, provider scope and qualification.
+
+## Competition rehearsal and release assurance
+
+Run `npm ci --ignore-scripts` and `npm run demo` with Node 22.16–22.x. The local demo runs at http://127.0.0.1:4173 and uses synthetic fixtures. [.env.example](.env.example) documents the protected settings for separately approved operations.
+
+- [Solana derivatives submission draft](docs/submissions/solana-derivatives.md)
+- [CoinGecko lifecycle submission draft](docs/submissions/coingecko-lifecycle.md)
+- [RC 05-A security and acceptance report](docs/rc05a-release-assurance.md)
+- [Provider activation and production runbook](docs/rc05a-activation.md)
