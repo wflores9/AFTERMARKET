@@ -5,7 +5,8 @@ import {once} from 'node:events';
 import {chromium} from 'playwright-core';
 import {terminalHandler} from '../src/terminal.mjs';
 import {createHash} from 'node:crypto';
-import {readFile} from 'node:fs/promises';
+import {mkdir,readFile} from 'node:fs/promises';
+import {join} from 'node:path';
 import {verifyRecord,makeRecord} from '../src/research-ledger.mjs';
 
 test('local Chromium synthetic terminal',async t=>{
@@ -66,11 +67,40 @@ test('local Chromium synthetic terminal',async t=>{
           await page.getByRole('button',{name:'Run intelligence'}).click();
           await page.getByText('invalid research query',{exact:true}).waitFor();
           assert.equal(await page.locator('#intel-download').isVisible(),false);
-          await page.getByRole('button',{name:'Read derivatives'}).click();
+          const [derivativeResponse]=await Promise.all([
+            page.waitForResponse(r=>new URL(r.url()).pathname==='/api/derivatives'),
+            page.getByRole('button',{name:'Read derivatives'}).click()
+          ]);
+          const {dislocation}=await derivativeResponse.json();
+          assert.match(dislocation.fingerprint,/^[0-9a-f]{64}$/);
+          t.diagnostic('Dislocation research SHA-256 '+dislocation.fingerprint);
           const derivatives=page.locator('#derivative-result');
           await derivatives.getByRole('heading',{name:'fixture-perp · perpetual'}).waitFor();
           assert.ok(await derivatives.getByRole('heading',{name:'fixture-prediction · prediction'}).isVisible());
           assert.ok(await derivatives.getByText('SYNTHETIC DATA',{exact:false}).isVisible());
+          const screenshots=process.env.AM_QUALIFICATION_SCREENSHOTS;
+          if(screenshots)await mkdir(screenshots,{recursive:true,mode:0o700});
+          for(const name of ['Funding Intelligence','Basis Monitor','Liquidation Intelligence','Probability Intelligence','Market Depth','Stress Lab']){
+            await derivatives.getByRole('button',{name,exact:true}).click();
+            await derivatives.getByRole('heading',{name,exact:true}).waitFor();
+            if(name==='Funding Intelligence'){
+              await derivatives.getByText('Compare historical observations',{exact:true}).first().click();
+              await derivatives.getByText(/Inspect [0-9]+ source receipts/).first().click();
+              assert.ok(await derivatives.getByRole('img',{name:/sampled observations chart/}).first().isVisible());
+            }
+            if(name==='Probability Intelligence'){
+              assert.ok(await derivatives.getByText(/independently verified settlement unavailable/).isVisible());
+            }
+            if(screenshots&&(device==='desktop'||name==='Funding Intelligence'||name==='Stress Lab')){
+              const slug=name.toLowerCase().replaceAll(' ','-');
+              const file=join(screenshots,device+'-'+slug+'.png');
+              const bytes=await page.locator('#derivatives').screenshot({path:file,animations:'disabled'});
+              t.diagnostic(file+' SHA-256 '+createHash('sha256').update(bytes).digest('hex'));
+            }
+          }
+          await page.locator('#derivative-asof').fill('2026-11-30T23:56');
+          await page.getByRole('button',{name:'Read derivatives'}).click();
+          await derivatives.getByText('Unavailable for these cutoffs and market scope.',{exact:true}).waitFor();
           assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
           assert.deepEqual(errors,[]);
           assert.deepEqual(external,[]);

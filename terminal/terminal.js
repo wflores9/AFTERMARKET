@@ -107,7 +107,7 @@ function researchForm(form,output,path,params,show){
   $(form).addEventListener('submit',async e=>{
     e.preventDefault();expireView(output);const id=++seq,revision=accessRevision,out=$(output);out.textContent='Loading research…';
     try{
-      const q=new URLSearchParams(params());if($('cutoff').value)q.set('asOf',new Date($('cutoff').value+'T23:59:59.999Z').toISOString());
+      const q=new URLSearchParams(params());if(!q.has('asOf')&&$('cutoff').value)q.set('asOf',new Date($('cutoff').value+'T23:59:59.999Z').toISOString());
       const r=await researchFetch(path+'?'+q);const data=await r.json();if(id===seq&&revision===accessRevision){if(r.ok){show(out,data);expireView(output,data.validUntil,()=>{out.textContent='Research retention window expired.';});}else out.textContent=data.error??'Research unavailable';}
     }catch{if(id===seq&&revision===accessRevision)out.textContent='Research service unavailable';}
   });
@@ -214,24 +214,108 @@ $('intel-download').addEventListener('click',()=>{if(!intelReport||intelReport.d
 
 researchForm('derivative-form','derivative-result','/api/derivatives',()=>{
  const query={};
- const market=$('derivative-market').value.trim(),known=$('derivative-knowledge').value;
+ const market=$('derivative-market').value.trim(),known=$('derivative-knowledge').value,asOf=$('derivative-asof').value;
+ if(asOf)query.asOf=new Date(asOf+'Z').toISOString();
  if(market)query.market=market;
  if(known)query.knowledgeAsOf=new Date(known+'Z').toISOString();
  return query;
 },(out,data)=>{
  out.replaceChildren();
  modeLabel(out,data);
- out.append(el('p','Observation cutoff '+data.asOf+' · Knowledge cutoff '+data.knowledgeAsOf));
- if(!data.markets.length)out.append(el('p','No eligible derivative observations.'));
+ renderDislocation(out,data.dislocation);
  for(const market of data.markets){
   out.append(el('h3',market.market+' · '+market.kind),
    el('p',market.source+' · '+market.state+' · '+market.observedAt+' · Known '+market.knownAt));
-  const measures=Object.entries(market.metrics).map(([key,metric])=>[key,metric.value+' × 10^−'+metric.scale,metric.unit,market.state]);
-  for(const [key,metric] of Object.entries(market.measurements)){
-   measures.push([key,metric.value??'—',metric.unit??'—',metric.state]);
-  }
-  out.append(researchTable(['Measure','Value','Units','Evidence'],measures));
-  if(market.outcome)out.append(el('p','Reported result '+market.outcome.result+' · '+market.outcome.state+' · '+market.outcome.resolvedAt));
-  if(market.kind==='prediction')out.append(el('p','Quoted prices are expressed relative to payout and carry no probability calibration.'));
  }
 });
+
+const measureLabels={
+ latest:'Latest reading',change:'Change from prior record',persistence:'Same-sign sample span',
+ sampleNotional:'Finalized sample notional',largestHourShare:'Largest UTC hour share',
+ quoteChange:'YES buy quote change',depthChange:'Depth change',openInterestChange:'Open interest change',
+ historicalExtreme:'Largest sampled absolute basis'
+};
+
+function observationChart(points,label){
+ const figure=el('figure',undefined,'dislocation-chart');
+ const canvas=el('canvas');
+ canvas.width=760;canvas.height=178;
+ const ctx=canvas.getContext('2d');
+ const values=points.map(p=>Number(p.value)), times=points.map(p=>Date.parse(p.at));
+ const low=Math.min(...values),high=Math.max(...values),start=Math.min(...times),end=Math.max(...times);
+ ctx.strokeStyle='#94a5ac';
+ ctx.beginPath();ctx.moveTo(34,12);ctx.lineTo(34,147);ctx.lineTo(744,147);ctx.stroke();
+ for(const [i,value] of values.entries()){
+  const x=start===end?390:42+690*(times[i]-start)/(end-start);
+  const y=low===high?80:137-116*(value-low)/(high-low);
+  ctx.beginPath();ctx.arc(x,y,4.5,0,Math.PI*2);
+  ctx.fillStyle=points[i].state==='stale'?'#69757c':'#117865';ctx.fill();
+ }
+ canvas.setAttribute('role','img');
+ canvas.setAttribute('aria-label',label+' sampled observations chart. Values available in the table below.');
+ figure.append(canvas,el('figcaption',points.length+(points.length===1?' sampled point · ':' sampled points · ')+points[0].unit+
+   ' · range '+low+' to '+high+' · '+points[0].at+' to '+points.at(-1).at));
+ return figure;
+}
+
+function renderDislocation(out,report){
+ const nav=el('nav',undefined,'dislocation-tabs');
+ nav.setAttribute('aria-label','Dislocation research views');
+ const panel=el('div',undefined,'dislocation-panel');
+ const evidence=new Map(report.evidence.map(row=>[row.receiptDigest,row]));
+ out.append(el('p','Observation cutoff '+report.asOf+' · Knowledge cutoff '+report.knowledgeAsOf),nav,panel);
+ const stamp=el('details',undefined,'dislocation-evidence');
+ stamp.append(el('summary','Research fingerprint'),el('code',report.fingerprint,'fingerprint'));
+ out.append(stamp);
+ function evidenceDetails(ids){
+  const details=el('details',undefined,'dislocation-evidence');
+  details.append(el('summary','Inspect '+ids.length+' source receipts'));
+  for(const id of ids){
+   const row=evidence.get(id);
+   if(!row)continue;
+   const metrics=Object.entries(row.metrics).map(([name,m])=>name+' '+m.value+' × 10^−'+m.scale+' '+m.unit);
+   details.append(el('p',row.source+' / '+row.market+' · '+row.finality+' · observed '+row.observedAt+
+     ' · known '+row.knownAt+' · '+row.reference+' · '+metrics.join(', ')),el('code',id,'fingerprint'));
+  }
+  return details;
+ }
+ const buttons=new Map();
+ function show(key){
+  for(const [name,button] of buttons)button.setAttribute('aria-pressed',String(name===key));
+  const [name,method]=report.methods[key];
+  panel.replaceChildren(el('h3',name),el('p',method));
+  const markets=report.markets.filter(m=>m.views[key]);
+  if(!markets.length)panel.append(el('p','Unavailable for these cutoffs and market scope.'));
+  for(const market of markets){
+   const view=market.views[key], card=el('article',undefined,'dislocation-market');
+   card.append(el('h4',market.market+' / '+market.source));
+   if(view.note)card.append(el('p',view.note));
+   if(view.excluded?.length)card.append(el('p',view.excluded.length+' receipts share ambiguous observation timestamps and were excluded.'));
+   const rows=Object.entries(view.metrics).map(([key,m])=>[measureLabels[key]??key,m.value??'—',m.unit??'—',
+     m.reason??(m.state+' / '+m.verification),m.at??'—']);
+   for(const row of [...(view.comparisons??[]),...(view.scenarios??[])]){
+    rows.push([row.peer??row.assumption+' '+row.shock,row.value,row.unit,row.state+' / '+row.verification,row.at]);
+   }
+   if(rows.length)card.append(researchTable(['Measure','Value','Units','Evidence','Observed UTC'],rows));
+   if(view.series.length){
+    card.append(observationChart(view.series,name));
+    const history=el('details',undefined,'dislocation-evidence');
+    history.append(el('summary','Compare historical observations'),researchTable(['Observed UTC','Value','Units','Evidence'],
+      view.series.map(p=>[p.at,p.value,p.unit,p.state+' / '+p.verification])));
+    card.append(history);
+   }
+   if(view.outcome)card.append(el('p','Provider-reported result '+view.outcome.result+' · '+view.outcome.resolvedAt+
+     ' · independently verified settlement unavailable'));
+   const ids=[...new Set([...Object.values(view.metrics),...view.series,...(view.comparisons??[]),...(view.scenarios??[])]
+     .flatMap(m=>m.sources).concat(view.excluded??[]).concat(view.outcome?[view.outcome.source]:[]))];
+   if(ids.length)card.append(evidenceDetails(ids));
+   panel.append(card);
+  }
+ }
+ for(const [key,[name]] of Object.entries(report.methods)){
+  const button=el('button',name);
+  button.type='button';button.addEventListener('click',()=>show(key));
+  buttons.set(key,button);nav.append(button);
+ }
+ show('funding');
+}

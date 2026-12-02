@@ -21,7 +21,8 @@ if(major!==22||minor<16){
 }
 process.umask(0o077);
 const env={PATH:process.env.PATH,HOME:process.env.HOME,TMPDIR:process.env.TMPDIR,
-  AM_QUALIFY_CHROMIUM:process.env.AM_QUALIFY_CHROMIUM,CI:'true'};
+  AM_QUALIFY_CHROMIUM:process.env.AM_QUALIFY_CHROMIUM,
+  AM_QUALIFICATION_SCREENSHOTS:join('data','qualification',expected+'-screenshots'),CI:'true'};
 const files=[];
 function walk(dir){
   for(const entry of readdirSync(dir,{withFileTypes:true})){

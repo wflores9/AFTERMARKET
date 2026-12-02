@@ -110,6 +110,7 @@ test('isolated PostgreSQL migration, conflicts, rights, all products and recover
 });
 
 test('derivative upgrade, least privilege, integrity, isolation and verified recovery',async t=>{
+  const {derivativeReport}=await import('../src/derivatives-research.mjs');
   const {writePostgresDerivatives}=await import('../src/derivatives-postgres.mjs');
   const {evidence,atomic}=await import('../src/derivatives.mjs');
   const work=await mkdtemp(join(tmpdir(),'am-qualified-derivative-'));
@@ -157,7 +158,13 @@ test('derivative upgrade, least privilege, integrity, isolation and verified rec
         await assert.rejects(writer.query('DELETE FROM aftermarket.derivative_evidence'),/permission denied/);
         reader=new Pool({host:env.PGHOST,user:'d_reader',database:env.PGDATABASE});
         const opts={derivatives:true,asOf:at(0),knowledgeAsOf:at(0)};
-        assert.equal((await loadPostgresResearch(reader,opts,rights)).derivatives.length,1);
+        const visible=(await loadPostgresResearch(reader,opts,rights)).derivatives;
+        assert.equal(visible.length,1);
+        const research=derivativeReport(visible,opts).dislocation;
+        assert.equal(research.markets[0].views.funding.metrics.latest.value,'0.0002');
+        assert.equal(research.markets[0].views.basis.metrics.latest.state,'unavailable');
+        assert.equal(research.evidence[0].receiptDigest,r.receiptDigest);
+        t.diagnostic('Scoped PostgreSQL dislocation SHA-256 '+research.fingerprint);
         assert.equal((await loadPostgresResearch(reader,{...opts,knowledgeAsOf:at(-.5)},rights)).derivatives.length,0);
         await assert.rejects(loadPostgresResearch(reader,opts,{...rights,scope:'coingecko-hackathon'}),/mismatch/);
         const bundle=await createBackup({kind:'postgres',root:backups,key,rights,clock:()=>now,snapshot});

@@ -11,6 +11,15 @@ const contracts={
   bidDepth:['USD'],askDepth:['USD'],volume:['USD'],buyYes:['USD/contract'],sellYes:['USD/contract'],
   buyNo:['USD/contract'],sellNo:['USD/contract']
 };
+const configuredMetrics={
+  drift:new Set(['funding','markTwap','indexTwap']),
+  'jupiter-prediction':new Set(['buyYes','sellYes','buyNo','sellNo'])
+};
+
+export function qualifiedDerivativeMetric(row,key){
+  return row.metrics[key]&&(row.source==='synthetic'||configuredMetrics[row.source]?.has(key));
+}
+
 const perp=new Set(['funding','markTwap','indexTwap','mark','spot','openInterest','liquidation','bidDepth','askDepth','volume']);
 const text=(value,max)=>typeof value==='string'&&value.length>0&&value.length<=max&&!/[\x00-\x1f\x7f]/.test(value);
 const date=value=>typeof value==='string'&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString()===value;

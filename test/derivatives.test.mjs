@@ -109,7 +109,11 @@ test('SQLite writes are atomic, scope-bound, replayable and included in recovery
     assert.throws(()=>writeSqliteDerivatives(store,syntheticDerivatives()),/rejected/);
     assert.throws(()=>readSqliteDerivatives(store.db,{asOf:at(0),knowledgeAsOf:at(0)},{...rights,scope:'coingecko-hackathon'}),/mismatch/);
     assert.equal(readSqliteDerivatives(store.db,{asOf:at(0),knowledgeAsOf:at(-1)},rights).length,0);
-    assert.equal(readSqliteDerivatives(store.db,{asOf:at(0),knowledgeAsOf:at(0)},rights).length,1);
+    const visible=readSqliteDerivatives(store.db,{asOf:at(0),knowledgeAsOf:at(0)},rights);
+    assert.equal(visible.length,1);
+    const research=derivativeReport(visible,{asOf:at(0),knowledgeAsOf:at(0)}).dislocation;
+    assert.equal(research.markets[0].views.funding.metrics.latest.verification,'unverified');
+    assert.equal(research.markets[0].views.stress.scenarios.length,0);
     store.close();store=undefined;
     const bundle=await createBackup({kind:'sqlite',root:dir,source:path,key,rights,clock:()=>now});
     const restored=await verifyRestore({bundle,key,rights,clock:()=>now});
