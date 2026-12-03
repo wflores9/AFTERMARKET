@@ -9,7 +9,7 @@ AFTERMARKET is a Solana research terminal for examining how pools age and how ma
 Requires Node.js 22.16 or later within 22.x and npm. From the repository root:
 
 ```sh
-npm ci --ignore-scripts
+npm ci --ignore-scripts --no-audit --no-fund --fetch-retries=0 --cache /tmp/aftermarket-npm
 npm run demo
 ```
 
@@ -25,6 +25,7 @@ Open [the local terminal](http://127.0.0.1:4173). The demonstration is synthetic
 
 ## Architecture, qualification, and submission packages
 
+- [Competition release preparation](docs/competition-release.md)
 - [Architecture and public-demo boundaries](docs/rc05b-architecture.md)
 - [Staging and activation runbook](docs/rc05b-staging.md)
 - [Publication and licensing review](docs/rc05b-publication.md)

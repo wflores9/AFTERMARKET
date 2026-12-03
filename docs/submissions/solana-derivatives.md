@@ -34,4 +34,6 @@ Pending founder-authorized organizer questions are whether shared repository reu
 
 AFTERMARKET connects perpetual funding, spot–perp basis, open interest, depth, liquidation evidence and prediction-market implied prices in one research terminal. The Market Dislocation Engine exposes time alignment, cutoffs and methodology alongside reproducible research fingerprints. The public rehearsal uses labeled synthetic fixtures.
 
-Use the isolated RC 05-B demo profile for rehearsal. The candidate browser evidence includes desktop, tablet and mobile captures. Obtain approval for eligibility, publication and any demonstration with provider data before submission.
+Use the isolated public-demo profile for rehearsal. The candidate browser evidence includes desktop, tablet and mobile captures. Obtain approval for eligibility, publication and any demonstration with provider data before submission.
+
+The main track asks for at least one GitHub, demo or video link and requires teams extending an existing product to identify what was added during the event. Submit only the Derivatives scope and the reviewed evidence. [Main track rules](https://hackathons.solana.com/hackathons/perps-and-prediction-markets)

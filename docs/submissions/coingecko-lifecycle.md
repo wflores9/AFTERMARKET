@@ -37,4 +37,6 @@ Founder-authorized clarification still needed on shared-repository use across th
 
 AFTERMARKET uses CoinGecko onchain pool and OHLCV data to investigate Solana token lifecycle and launchpad survival, subject to approved data access. The terminal shows what can be supported by pool history, treats incomplete cohorts explicitly and leaves missing attribution and holder retention unavailable. The public rehearsal uses labeled synthetic fixtures.
 
-Use the isolated RC 05-B demo profile for rehearsal. The candidate browser evidence includes desktop, tablet and mobile captures. Obtain approval for eligibility, publication and any demonstration with provider data before submission.
+Use the isolated public-demo profile for rehearsal. The candidate browser evidence includes desktop, tablet and mobile captures. Obtain approval for eligibility, publication and any demonstration with provider data before submission.
+
+The Long Tail entry requires a live demo, a public GitHub repository, a publicly viewable video up to three minutes and a README with setup, screenshots, and distinct explanations of CoinGecko and Solana use. Include the two reviewed Atlas and Cohorts captures in the authorized publication. Real CoinGecko use and display require approved access and rights. [Submission rules](https://superteam.fun/earn/listing/long-tail-analytics-data-and-media-with-coingecko-data)
