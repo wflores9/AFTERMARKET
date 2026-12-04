@@ -3,6 +3,19 @@ import {DatabaseSync} from 'node:sqlite';
 import {randomUUID} from 'node:crypto';
 const address=/^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const iso=t=>new Date(t).toISOString();
+// This counter contains no market data or request subjects and survives retention pruning.
+export function monthlyCredits(db, at) {
+  const month=at.slice(0,7), start=month+'-01T00:00:00.000Z';
+  const end=new Date(start);
+  end.setUTCMonth(end.getUTCMonth()+1);
+  const key='credits:'+month;
+  const prior=db.prepare('SELECT value FROM state WHERE key=?').get(key);
+  if(prior)return {key,used:Number(prior.value)};
+  const used=db.prepare('SELECT COUNT(*) AS n FROM attempts WHERE started>=? AND started<?').get(start,end.toISOString()).n;
+  db.prepare('INSERT INTO state VALUES(?,?)').run(key,String(used));
+  db.prepare("DELETE FROM state WHERE key LIKE 'credits:%' AND key<?").run(key);
+  return {key,used};
+}
 export class Store {
   constructor(path, {scope} = {}) {
     this.db=new DatabaseSync(path,{timeout:5000});
@@ -51,11 +64,20 @@ export class Store {
       this.db.prepare("UPDATE attempts SET outcome='ok',finished=?,received=?,rejected=0 WHERE id=?").run(iso(now),bars.length,id);
     });
   }
+  historicalPage(pool,endpoint,oldest,now,maxAgeMs){
+    const page=this.db.prepare(`SELECT count(*) AS count,min(timestamp) AS nextBefore
+      FROM historical_bars WHERE pool=? AND timestamp>=? AND json_extract(payload,'$.endpoint')=?
+      AND json_extract(payload,'$.receivedAt') BETWEEN ? AND ?
+      GROUP BY json_extract(payload,'$.receivedAt')
+      ORDER BY json_extract(payload,'$.receivedAt') DESC LIMIT 1`)
+      .get(pool,Math.ceil(oldest/1000),endpoint,now-maxAgeMs,now);
+    return page?.count?page:null;
+  }
   historical(pool){return this.db.prepare('SELECT payload FROM historical_bars WHERE pool=? ORDER BY timestamp,digest').all(pool).map(r=>JSON.parse(r.payload));}
   tx(fn) {this.db.exec('BEGIN IMMEDIATE');try {const result=fn();this.db.exec('COMMIT');return result;}catch(e){this.db.exec('ROLLBACK');throw e;}}
   close(){this.db.close();}
-  reserve(kind,subject,now,{dailyLimit,minIntervalMs}){
-    if(!['discover','refresh','historical'].includes(kind)||typeof subject!=='string'||!Number.isSafeInteger(dailyLimit)||dailyLimit<1||dailyLimit>100000||!Number.isSafeInteger(minIntervalMs)||minIntervalMs<1000)throw new Error('Invalid request budget');
+  reserve(kind,subject,now,{dailyLimit,minIntervalMs,monthlyLimit=500000,creditCost=1}){
+    if(!['discover','refresh','historical'].includes(kind)||typeof subject!=='string'||!Number.isSafeInteger(dailyLimit)||dailyLimit<1||dailyLimit>100000||!Number.isSafeInteger(minIntervalMs)||minIntervalMs<1000||!Number.isSafeInteger(monthlyLimit)||monthlyLimit<1||monthlyLimit>500000||!Number.isSafeInteger(creditCost)||creditCost<1||creditCost>monthlyLimit)throw new Error('Invalid request budget');
     const at=iso(now),day=at.slice(0,10);
     return this.tx(()=>{
       this.db.prepare("UPDATE attempts SET outcome='error',finished=? WHERE outcome='pending' AND started<?").run(at,iso(now-60000));
@@ -65,6 +87,10 @@ export class Store {
       if(latest&&now-Date.parse(latest)<minIntervalMs)return null;
       const used=this.db.prepare('SELECT COUNT(*) AS n FROM attempts WHERE started>=? AND started<?').get(day+'T00:00:00.000Z',iso(Date.parse(day+'T00:00:00.000Z')+86400000)).n;
       if(used>=dailyLimit)return null;
+      const monthly=monthlyCredits(this.db,at);
+      if(!Number.isSafeInteger(monthly.used)||monthly.used<0)throw Error('Invalid credit ledger');
+      if(monthly.used+creditCost>monthlyLimit)return null;
+      this.db.prepare('UPDATE state SET value=? WHERE key=?').run(String(monthly.used+creditCost),monthly.key);
       const id=randomUUID();
       this.db.prepare("INSERT INTO attempts(id,started,kind,subject,outcome) VALUES(?,?,?,?,'pending')").run(id,at,kind,subject);
       return id;

@@ -17,3 +17,8 @@ export function publicKey(s){
   return bytes+(s.match(/^1*/)?.[0].length??0)===32;
 }
 export function atomic(s){return typeof s==='string'&&/^[1-9][0-9]{0,19}$/.test(s)&&BigInt(s)<=18446744073709551615n;}
+
+export function retryDelay(header,now){
+  if(typeof header==='string'&&/^\d+$/.test(header))return Math.max(60000,Math.min(86400000,Number(header)*1000));
+  const date=Date.parse(header??'');return Number.isFinite(date)?Math.max(60000,Math.min(86400000,date-now)):60000;
+}

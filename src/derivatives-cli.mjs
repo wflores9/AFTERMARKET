@@ -2,7 +2,7 @@ import {mkdirSync} from 'node:fs';
 import {Store} from './store.mjs';
 import {DERIVATIVES_SCOPE} from './derivatives.mjs';
 import {collectDerivative} from './derivatives-providers.mjs';
-import {reserveDerivative,writeSqliteDerivatives,replayDerivativeBatches} from './derivatives-sqlite.mjs';
+import {recordDerivativeCooldown,reserveDerivative,writeSqliteDerivatives,replayDerivativeBatches} from './derivatives-sqlite.mjs';
 import {writePostgresDerivatives} from './derivatives-postgres.mjs';
 import {openPostgres} from './postgres-runtime.mjs';
 import {retention,assertCurrentPolicy} from './retention.mjs';
@@ -24,7 +24,8 @@ try{
   if(command==='collect'){
     purgeSqlite(path,rights);
     const rows=await collectDerivative({source:provider,market,env,authorize,
-      reserve:(source,now)=>reserveDerivative(store,source,now)});
+      reserve:(source,now)=>reserveDerivative(store,source,now),
+      onCooldown:(source,now,delay)=>recordDerivativeCooldown(store,source,now,delay)});
     const current=authorize();
     console.log(JSON.stringify(writeSqliteDerivatives(store,rows.filter(row=>Date.parse(row.observedAt)>current.oldest))));
   }else{

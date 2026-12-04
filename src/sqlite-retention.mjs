@@ -1,3 +1,4 @@
+import {monthlyCredits} from './store.mjs';
 import {hasDerivativeTable} from './derivatives-sqlite.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {assertSqliteScope} from './sqlite-research.mjs';
@@ -19,6 +20,7 @@ export function purgeSqlite(path, {scope, oldest, now=Date.now()}) {
     const midnight = new Date(now).toISOString().slice(0,10)+'T00:00:00.000Z';
     const at=new Date(now).toISOString();
     const cutoff=new Date(oldest).toISOString();
+    monthlyCredits(db,at);
     db.prepare("UPDATE attempts SET outcome='error',finished=? WHERE outcome='pending' AND started<?").run(at,cutoff);
     db.prepare("UPDATE attempts SET subject='expired' WHERE started<? AND outcome<>'pending'").run(cutoff);
     db.prepare("DELETE FROM attempts WHERE started<? AND outcome<>'pending'").run(

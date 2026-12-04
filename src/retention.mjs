@@ -16,7 +16,7 @@ function decision(env, action, now) {
       action!==null&&(Date.parse(p.expiresAt)<=now||p.permissions?.[action]!==true) ||
       !Number.isSafeInteger(p.maxAgeDays) || p.maxAgeDays < 1 || p.maxAgeDays > 3650 ||
       !Number.isSafeInteger(p.staleHours) || p.staleHours < 1 || p.staleHours > 720) throw Error('Retention approval invalid or expired');
-  if ((action === 'collect' || action === 'commercial') && scope !== 'coingecko-hackathon') throw Error('Provider scope unavailable');
+  if (action === 'commercial' || action === 'collect' && scope !== 'coingecko-hackathon') throw Error('Provider scope unavailable');
   return {scope, approval:p.approval, expiresAt:Date.parse(p.expiresAt), oldest:now-p.maxAgeDays*DAY, checkedAt:now, maxAgeMs:p.maxAgeDays*DAY, staleMs:p.staleHours*3600000};
 }
 

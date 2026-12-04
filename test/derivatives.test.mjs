@@ -42,6 +42,18 @@ test('Drift documented endpoint preserves raw precision, history and receipt',as
   assert.throws(()=>visibleEvidence([{...r,market:'spoofed'}],opts),/digest/);
 });
 
+test('Drift accepts explicit BTC and ETH market identities without changing precision',async()=>{
+  for(const [index,asset] of [[1,'BTC'],[2,'ETH']]){
+    const [row]=await collectDerivative({...input,market:String(index),fetchImpl:async url=>{
+      assert.equal(new URL(url).searchParams.get('marketIndex'),String(index));
+      return Response.json({fundingRates:[{...drift,marketIndex:index}]});
+    }});
+    assert.equal(row.asset,asset);
+    assert.equal(row.finality,'unverified');
+    assert.equal(row.metrics.funding.value,drift.fundingRate);
+  }
+});
+
 test('Jupiter quote units, response identity and outcome are validated',async()=>{
   const config={...input,source:'jupiter-prediction',market:quote.marketId};
   const [r]=await collectDerivative({...config,fetchImpl:async(url,opts)=>{
@@ -62,7 +74,7 @@ test('Jupiter quote units, response identity and outcome are validated',async()=
 
 test('providers reject unauthorized scope, destinations, budgets and oversized responses',async()=>{
   const unreachable=async()=>assert.fail('request must not execute');
-  for(const config of [{env:{...env,AM_COMPETITION:'coingecko-hackathon'}},{market:'../url'},{source:'coinGecko'},{market:'1'},
+  for(const config of [{env:{...env,AM_COMPETITION:'coingecko-hackathon'}},{market:'../url'},{source:'coinGecko'},{market:'3'},
     {authorize(){throw Error('policy expired');}},{reserve(){throw Error('rate limited');}}]){
     await assert.rejects(collectDerivative({...input,...config,fetchImpl:unreachable}));
   }

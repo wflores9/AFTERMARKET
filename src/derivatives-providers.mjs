@@ -1,14 +1,15 @@
-import {boundedJSON,publicKey} from './provider.mjs';
+import {boundedJSON,publicKey,retryDelay} from './provider.mjs';
 import {atomic,DERIVATIVES_SCOPE,evidence,identifier} from './derivatives.mjs';
+const driftAssets=new Map([['0','SOL'],['1','BTC'],['2','ETH']]);
 const drift='https://data.api.drift.trade/fundingRates';
 const prediction='https://api.jup.ag/prediction/v1/markets/';
 const seconds=s=>typeof s==='string'&&/^\d{1,10}$/.test(s)?Number(s):s;
 
-export async function collectDerivative({source,market,env,authorize,reserve,clock=Date.now,fetchImpl=fetch}){
+export async function collectDerivative({source,market,env,authorize,reserve,onCooldown=()=>{},clock=Date.now,fetchImpl=fetch}){
   const config=env?.[source==='drift'?'AM_DRIFT_DATA_APPROVAL':'AM_JUP_PREDICTION_DATA_APPROVAL'];
   if(env?.AM_DERIVATIVES_NETWORK_AUTHORIZED!=='yes'||env.AM_COMPETITION!==DERIVATIVES_SCOPE||
      typeof config!=='string'||!config.trim()||!identifier(market)||!['drift','jupiter-prediction'].includes(source))throw Error('Derivative collection unauthorized');
-  if(source==='drift'&&market!=='0')throw Error('Unsupported Drift market mapping');
+  if(source==='drift'&&!driftAssets.has(market))throw Error('Unsupported Drift market mapping');
   if(source==='jupiter-prediction'&&!/^[A-Za-z0-9_-]{20,256}$/.test(env.AM_JUP_PREDICTION_KEY??''))throw Error('Prediction API key required');
   authorize();
   await reserve(source,clock());
@@ -17,6 +18,10 @@ export async function collectDerivative({source,market,env,authorize,reserve,clo
   const response=await fetchImpl(url,{method:'GET',redirect:'error',signal:AbortSignal.timeout(8000),
     headers:{accept:'application/json',...(source==='jupiter-prediction'?{'x-api-key':env.AM_JUP_PREDICTION_KEY}:{})}});
   if(response.redirected||response.url&&response.url!==url)throw Error('Unexpected provider response origin');
+  if(response.status===429||response.status===503){
+    const now=clock();
+    await onCooldown(source,now,retryDelay(response.headers.get('retry-after'),now));
+  }
   const raw=await boundedJSON(response,512*1024);
   authorize();
   const knownAt=new Date(clock()).toISOString();
@@ -25,11 +30,11 @@ export async function collectDerivative({source,market,env,authorize,reserve,clo
     if(!Array.isArray(raw?.fundingRates)||raw.fundingRates.length>500)throw Error('Invalid Drift funding response');
     return raw.fundingRates.map(r=>{
       const epoch=seconds(r.ts);
-      if(r.marketIndex!==0||!Number.isSafeInteger(epoch)||epoch<1||
+      if(r.marketIndex!==Number(market)||!Number.isSafeInteger(epoch)||epoch<1||
         typeof r.txSig!=='string'||!/^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(r.txSig)||
         typeof r.recordId!=='string'||!/^\d{1,24}$/.test(r.recordId)||
         !Number.isSafeInteger(r.slot)||r.slot<1)throw Error('Invalid Drift event identity');
-      return evidence({...common,kind:'perpetual',asset:'SOL',observedAt:new Date(epoch*1000).toISOString(),
+      return evidence({...common,kind:'perpetual',asset:driftAssets.get(market),observedAt:new Date(epoch*1000).toISOString(),
         record:r.txSig+':'+r.recordId,reference:r.txSig,slot:r.slot,metrics:{
           funding:atomic(r.fundingRate,9,'quote/base'),markTwap:atomic(r.markPriceTwap,6,'quote/base'),
           indexTwap:atomic(r.oraclePriceTwap,6,'quote/base')

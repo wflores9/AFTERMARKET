@@ -51,10 +51,21 @@ export function reserveDerivative(store,source,now){
     const db=store.db;
     assertSqliteScope(db,DERIVATIVES_SCOPE);
     const key='derivatives-quota:'+source;
+    const cooldown=db.prepare('SELECT value FROM state WHERE key=?').get('derivatives-cooldown:'+source);
+    if(cooldown&&(!Number.isSafeInteger(Number(cooldown.value))||now<Number(cooldown.value)))throw Error('Derivative provider cooldown');
     const prior=db.prepare('SELECT value FROM state WHERE key=?').get(key);
     if(prior&&(!Number.isFinite(Number(prior.value))||now-Number(prior.value)<60000))throw Error('Derivative provider budget exhausted');
     db.prepare('INSERT INTO state VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key,String(now));
   });
+}
+
+export function recordDerivativeCooldown(store,source,now,delay){
+  if(!['drift','jupiter-prediction'].includes(source)||!Number.isSafeInteger(now)||
+     !Number.isSafeInteger(delay)||delay<60000||delay>86400000)throw Error('Invalid derivative cooldown');
+  assertSqliteScope(store.db,DERIVATIVES_SCOPE);
+  store.db.prepare(`INSERT INTO state VALUES (?,?) ON CONFLICT(key) DO UPDATE
+    SET value=MAX(CAST(value AS INTEGER),CAST(excluded.value AS INTEGER))`)
+    .run('derivatives-cooldown:'+source,String(now+delay));
 }
 
 export function* replayDerivativeBatches(store,policy,asOf){

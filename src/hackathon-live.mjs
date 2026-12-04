@@ -7,7 +7,9 @@ export function policy(env,now=Date.now()){
  if(retention(env,'collect',now).scope!=='coingecko-hackathon')throw Error('Collection scope mismatch');
  const dailyLimit=Number(env.AM_DAILY_REQUESTS),minIntervalMs=Number(env.AM_MIN_INTERVAL_MS);
  if(!Number.isSafeInteger(dailyLimit)||dailyLimit<1||dailyLimit>200||!Number.isSafeInteger(minIntervalMs)||minIntervalMs<3000||minIntervalMs>60000)throw Error('Explicit conservative request budget required');
- return {dailyLimit,minIntervalMs};
+ const monthlyLimit=Number(env.AM_CG_MONTHLY_CREDITS??500000);
+ if(!Number.isSafeInteger(monthlyLimit)||monthlyLimit<1||monthlyLimit>500000)throw Error('Invalid Analyst monthly credit budget');
+ return {dailyLimit,minIntervalMs,monthlyLimit};
 }
 export async function collectHackathon({env,store,clock=Date.now,fetchImpl=fetch,sleep}){
  const limits=policy(env,clock());
