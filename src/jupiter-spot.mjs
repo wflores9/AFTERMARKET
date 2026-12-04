@@ -1,6 +1,22 @@
 import {createHash} from 'node:crypto';
 import {boundedJSON,publicKey} from './provider.mjs';
-import {atomic} from './derivatives.mjs';
+import {atomic,evidence,DERIVATIVES_SCOPE,NATIVE_SOL_MINT} from './derivatives.mjs';
+
+// Solana SPL Token Program native mint. BTC and ETH wrappers are intentionally unmapped.
+export async function collectComparableSpot({market,env,authorize,reserve,clock=Date.now,fetchImpl}){
+  if(market!=='0'||env?.AM_COMPETITION!==DERIVATIVES_SCOPE)throw Error('No reviewed spot mapping');
+  assertSpotRequest(NATIVE_SOL_MINT,env);
+  authorize();
+  await reserve('jupiter-spot',clock());
+  authorize();
+  const receipt=await collectJupiterSpot({mint:NATIVE_SOL_MINT,env,clock,fetchImpl});
+  authorize();
+  if(receipt.state!=='provider-reported')return [];
+  return [evidence({scope:DERIVATIVES_SCOPE,source:'jupiter-spot',kind:'perpetual',market,asset:'SOL',
+    record:'spot:'+receipt.slot,reference:NATIVE_SOL_MINT+':'+receipt.slot,observedAt:receipt.observedAt,
+    knownAt:receipt.knownAt,finality:'unverified',slot:receipt.slot,outcome:null,depthBandBps:null,
+    metrics:{spot:receipt.spot}})];
+}
 
 const priceApi='https://api.jup.ag/price/v3';
 const rpc=['https://api.mainnet-beta.solana.com','https://solana-rpc.publicnode.com/'];
@@ -11,10 +27,14 @@ async function read(url,options,fetchImpl){
   return boundedJSON(response,65536);
 }
 
-export async function collectJupiterSpot({mint,env={},fetchImpl=fetch,clock=Date.now}){
+function assertSpotRequest(mint,env){
   if(!publicKey(mint)||env.AM_RESEARCH_NETWORK_AUTHORIZED!=='yes'||env.AM_SOLANA_RPC_NETWORK!=='solana-mainnet-beta'||
      env.AM_JUP_SPOT_NETWORK_AUTHORIZED!=='yes'||!env.AM_JUP_SPOT_DATA_APPROVAL?.trim()||
      !/^[A-Za-z0-9_-]{20,256}$/.test(env.JUP_API_KEY??''))throw Error('Spot collection unauthorized or invalid');
+}
+
+export async function collectJupiterSpot({mint,env={},fetchImpl=fetch,clock=Date.now}){
+  assertSpotRequest(mint,env);
   const price=await read(priceApi+'?ids='+encodeURIComponent(mint),{headers:{'x-api-key':env.JUP_API_KEY}},fetchImpl);
   const raw=price?.[mint];
   if(raw==null)return {state:'unavailable',reason:'provider-omitted-price'};

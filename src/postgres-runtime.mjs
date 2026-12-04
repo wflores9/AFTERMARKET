@@ -40,6 +40,7 @@ export async function loadPostgresResearch(pool, options, policy) {
   try {
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     await client.query("SET LOCAL statement_timeout = '8s'");
+    await client.query("SET LOCAL lock_timeout='2s'");
     await assertDatabaseScope(client, policy.scope);
     if(options.derivatives){
       const derivatives=await readPostgresDerivatives(client,options,policy);

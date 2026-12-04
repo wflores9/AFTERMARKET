@@ -167,9 +167,14 @@ test('derivative upgrade, least privilege, integrity, isolation and verified rec
         t.diagnostic('Scoped PostgreSQL dislocation SHA-256 '+research.fingerprint);
         assert.equal((await loadPostgresResearch(reader,{...opts,knowledgeAsOf:at(-.5)},rights)).derivatives.length,0);
         await assert.rejects(loadPostgresResearch(reader,opts,{...rights,scope:'coingecko-hackathon'}),/mismatch/);
+        const spot=evidence({...r,source:'jupiter-spot',record:'spot:1',
+          reference:'So11111111111111111111111111111111111111112:1',
+          metrics:{spot:atomic('98000000000',9,'USD/base')}});
+        assert.deepEqual(await writePostgresDerivatives(writer,[spot]),{inserted:1,replayed:0});
+        assert.equal((await loadPostgresResearch(reader,opts,rights)).derivatives.length,2);
         const bundle=await createBackup({kind:'postgres',root:backups,key,rights,clock:()=>now,snapshot});
         const restored=await verifyRestore({bundle,key,rights,clock:()=>now});
-        assert.equal(restored.facts.derivatives,1);
+        assert.equal(restored.facts.derivatives,2);
         t.diagnostic('Derivatives PostgreSQL archive SHA-256 '+restored.sha256);
         await appendFile(join(bundle,'market.dump'),'bad');
         await assert.rejects(verifyRestore({bundle,key,rights,clock:()=>now}),/digest/);
@@ -198,7 +203,13 @@ test('staging preflight rejects a reader with write access',async()=>{
         await db.query('GRANT USAGE ON SCHEMA aftermarket TO stage_reader; GRANT SELECT ON aftermarket.dataset_scope, aftermarket.observations, aftermarket.derivative_evidence TO stage_reader');
         const verify=()=>psql(database,'-v','expected_scope=solana-competition','-v','read_role=stage_reader','-f','ops/neon-staging.sql');
         verify();
+        await db.query('CREATE ROLE stage_writer LOGIN NOINHERIT; REVOKE TEMPORARY ON DATABASE aftermarket_sol_staging FROM PUBLIC');
+        await db.query('GRANT CONNECT ON DATABASE aftermarket_sol_staging TO stage_writer; GRANT USAGE ON SCHEMA aftermarket TO stage_writer');
+        const productionAudit=()=>psql(database,'-v','expected_scope=solana-competition',
+          '-v','reader=stage_reader','-v','writer=stage_writer','-f','ops/postgres-production-audit.sql');
+        productionAudit();
         await db.query('GRANT UPDATE ON aftermarket.observations TO stage_reader');
+        assert.throws(productionAudit);
         assert.throws(verify);
       }finally{await db.end();}
     });

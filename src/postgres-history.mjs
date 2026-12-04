@@ -4,6 +4,7 @@ export async function importHistorical(client,rows){
  await client.query('BEGIN');
  try{
  await client.query("SET LOCAL statement_timeout='8s'");
+    await client.query("SET LOCAL lock_timeout='2s'");
  let inserted=0,replayed=0;
  for(const b of rows){
  if(!b||typeof b.endpoint!=='string'||b.endpoint.length>512||b.source!=='coingecko'||b.interval!=='hour'||b.currency!=='usd'||b.token!=='base'||!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(b.pool)||!/^[a-f0-9]{64}$/.test(b.digest)||!Number.isSafeInteger(b.timestamp)||b.timestamp<0||b.timestamp%3600!==0||!Number.isSafeInteger(b.receivedAt)||b.timestamp*1000+3600000>b.receivedAt||![b.open,b.high,b.low,b.close,b.volume].every(Number.isFinite)||b.low<0||b.volume<0||b.high<Math.max(b.open,b.close,b.low)||b.low>Math.min(b.open,b.close))throw Error('Invalid historical evidence');

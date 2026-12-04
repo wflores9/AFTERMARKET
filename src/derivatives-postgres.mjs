@@ -6,6 +6,7 @@ export async function writePostgresDerivatives(client,rows){
   await client.query('BEGIN');
   try{
     await client.query("SET LOCAL statement_timeout='8s'");
+    await client.query("SET LOCAL lock_timeout='2s'");
     await assertDatabaseScope(client,DERIVATIVES_SCOPE);
     let inserted=0;
     for(const r of records){

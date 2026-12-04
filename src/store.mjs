@@ -1,4 +1,4 @@
-import {derivativeTable} from './derivatives-sqlite.mjs';
+import {ensureDerivativeTable} from './derivatives-sqlite.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {randomUUID} from 'node:crypto';
 const address=/^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
@@ -45,7 +45,7 @@ export class Store {
           this.db.prepare('INSERT INTO dataset_scope VALUES(1,?)').run(scope);
         }
       }
-      if(scope==='solana-competition')this.db.exec(derivativeTable);
+      if(scope==='solana-competition')ensureDerivativeTable(this.db);
     });
     } catch(error) {this.db.close();throw error;}
   }

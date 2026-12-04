@@ -2,11 +2,13 @@ import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {openPostgres} from './postgres-runtime.mjs';
 
-const migrations=['db/001_market.sql','sql/rc04-historical.sql','sql/rc04-retention.sql','sql/rc04-consolidation.sql','sql/rc04-derivatives.sql'];
+export const migrations=Object.freeze(['db/001_market.sql','sql/rc04-historical.sql','sql/rc04-retention.sql','sql/rc04-consolidation.sql','sql/rc04-derivatives.sql','sql/rc08-derivative-spot.sql']);
 
 export async function migrate(client) {
   await client.query('BEGIN');
   try {
+    await client.query("SET LOCAL lock_timeout='2s'");
+    await client.query("SET LOCAL statement_timeout='30s'");
     await client.query('SELECT pg_advisory_xact_lock(446,1)');
     await client.query(`CREATE SCHEMA IF NOT EXISTS aftermarket;
       CREATE TABLE IF NOT EXISTS aftermarket.schema_migrations (

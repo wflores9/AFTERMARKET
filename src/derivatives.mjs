@@ -1,6 +1,7 @@
 import {fingerprint} from './intelligence.mjs';
 
 export const DERIVATIVES_SCOPE='solana-competition';
+export const NATIVE_SOL_MINT='So11111111111111111111111111111111111111112';
 export const VERSION='derivatives-evidence-v1';
 export const identifier=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$/.test(value);
 const digits=/^(?:0|-?[1-9]\d{0,29})$/;
@@ -12,13 +13,14 @@ const contracts={
   buyNo:['USD/contract'],sellNo:['USD/contract']
 };
 const configuredMetrics={
+  'jupiter-spot':new Set(['spot']),
   drift:new Set(['funding','markTwap','indexTwap']),
   'jupiter-prediction':new Set(['buyYes','sellYes','buyNo','sellNo'])
 };
 
 export function qualifiedDerivativeMetric(row,key){
   const restingDepth=row.source==='drift'&&row.slot!==null&&row.record==='dlob:'+row.slot+':'+row.depthBandBps&&
-    row.reference==='velocity-dlob:'+row.slot&&['bidDepth','askDepth'].includes(key);
+    row.reference==='velocity-dlob:'+row.slot&&['bidDepth','askDepth','mark'].includes(key);
   return row.metrics[key]&&(row.source==='synthetic'||restingDepth||configuredMetrics[row.source]?.has(key));
 }
 
@@ -27,8 +29,8 @@ const text=(value,max)=>typeof value==='string'&&value.length>0&&value.length<=m
 const date=value=>typeof value==='string'&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString()===value;
 export function evidence(input){
   const {scope,source,kind,market,asset,record,observedAt,knownAt,reference,finality,slot,metrics,outcome,depthBandBps}=input;
-  if(scope!==DERIVATIVES_SCOPE||!['drift','jupiter-prediction','synthetic'].includes(source)||
-    !['perpetual','prediction'].includes(kind)||source==='drift'&&kind!=='perpetual'||
+  if(scope!==DERIVATIVES_SCOPE||!['drift','jupiter-prediction','jupiter-spot','synthetic'].includes(source)||
+    !['perpetual','prediction'].includes(kind)||['drift','jupiter-spot'].includes(source)&&kind!=='perpetual'||
     source==='jupiter-prediction'&&kind!=='prediction'||
     !identifier(market)||!identifier(asset)||!text(record,180)||!text(reference,256)||
     !date(observedAt)||!date(knownAt)||observedAt>knownAt||
@@ -43,6 +45,10 @@ export function evidence(input){
       m.unit==='USD/contract'&&BigInt(m.value)>10n**BigInt(m.scale))throw Error('Invalid derivative measure');
     normalized[key]=atomic(m.value,m.scale,m.unit);
   }
+  if(source==='jupiter-spot'&&(market!=='0'||asset!=='SOL'||slot===null||record!=='spot:'+slot||
+    reference!==NATIVE_SOL_MINT+':'+slot||Object.keys(normalized).length!==1||!normalized.spot||
+    normalized.spot.scale!==9||normalized.spot.value==='0'||outcome!==null||depthBandBps!==null))
+    throw Error('Invalid mapped spot evidence');
   if(depthBandBps!==null&&(!Number.isInteger(depthBandBps)||depthBandBps<1||depthBandBps>10000)||
       ('bidDepth'in normalized||'askDepth'in normalized)&&depthBandBps===null)throw Error('Depth band required');
   let result=null;

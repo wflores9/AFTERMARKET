@@ -45,9 +45,13 @@ export function driftOrderbook(book,{market,receivedAt,depthBandBps=100}){
   const notional=levels=>levels.filter(inBand).reduce((n,{price,firm})=>n+price*firm,0n);
   const bid=notional(bids),ask=notional(asks);
   if(bid===0n||ask===0n)return null;
+  const metrics={bidDepth:atomic(String(bid),15,'USD'),askDepth:atomic(String(ask),15,'USD')};
+  // Accept the provider mark only within the eligible resting spread.
+  if(positive(book.markPrice)&&BigInt(book.markPrice)>=bids[0].price&&BigInt(book.markPrice)<=asks[0].price)
+    metrics.mark=atomic(book.markPrice,6,'USD/base');
   return evidence({scope:DERIVATIVES_SCOPE,source:'drift',kind:'perpetual',market,asset,
     record:'dlob:'+book.slot+':'+depthBandBps,reference:'velocity-dlob:'+book.slot,
     observedAt:new Date(book.ts).toISOString(),knownAt:new Date(receivedAt).toISOString(),
     finality:'unverified',slot:book.slot,outcome:null,depthBandBps,
-    metrics:{bidDepth:atomic(String(bid),15,'USD'),askDepth:atomic(String(ask),15,'USD')}});
+    metrics});
 }

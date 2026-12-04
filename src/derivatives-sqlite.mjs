@@ -3,7 +3,7 @@ import {assertSqliteScope} from './sqlite-research.mjs';
 
 export const derivativeTable=`CREATE TABLE IF NOT EXISTS derivative_evidence (
  scope TEXT NOT NULL CHECK (scope='solana-competition'),
- source TEXT NOT NULL CHECK (source IN ('drift','jupiter-prediction')),
+ source TEXT NOT NULL CHECK (source IN ('drift','jupiter-prediction','jupiter-spot')),
  market TEXT NOT NULL, record TEXT NOT NULL, observed TEXT NOT NULL,
  known TEXT NOT NULL CHECK (known>=observed), digest TEXT NOT NULL CHECK (length(digest)=64),
  payload TEXT NOT NULL CHECK (length(payload)<=8192 AND json_valid(payload)
@@ -15,6 +15,15 @@ export const derivativeTable=`CREATE TABLE IF NOT EXISTS derivative_evidence (
  PRIMARY KEY(source,market,record)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS derivative_cutoff ON derivative_evidence(observed,known);`;
+
+export function ensureDerivativeTable(db){
+  const schema=db.prepare("SELECT sql FROM sqlite_schema WHERE name='derivative_evidence' AND type='table'").get();
+  if(schema&&!schema.sql.includes("'jupiter-spot'")){
+    db.exec('DROP INDEX IF EXISTS derivative_cutoff; ALTER TABLE derivative_evidence RENAME TO derivative_evidence_before_spot');
+    db.exec(derivativeTable);
+    db.exec('INSERT INTO derivative_evidence SELECT * FROM derivative_evidence_before_spot; DROP TABLE derivative_evidence_before_spot');
+  }else db.exec(derivativeTable);
+}
 
 export function hasDerivativeTable(db){
   return !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='derivative_evidence'").get();
@@ -60,7 +69,7 @@ export function reserveDerivative(store,source,now){
 }
 
 export function recordDerivativeCooldown(store,source,now,delay){
-  if(!['drift','jupiter-prediction'].includes(source)||!Number.isSafeInteger(now)||
+  if(!['drift','jupiter-prediction','jupiter-spot'].includes(source)||!Number.isSafeInteger(now)||
      !Number.isSafeInteger(delay)||delay<60000||delay>86400000)throw Error('Invalid derivative cooldown');
   assertSqliteScope(store.db,DERIVATIVES_SCOPE);
   store.db.prepare(`INSERT INTO state VALUES (?,?) ON CONFLICT(key) DO UPDATE

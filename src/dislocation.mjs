@@ -96,7 +96,7 @@ export function dislocationReport(rows,{asOf,knowledgeAsOf,market=null},{demo,st
   const results=[];
   for(const history of groups.values()){
     const first=history[0];
-    if(market&&first.market!==market)continue;
+    if(first.source==='jupiter-spot'||market&&first.market!==market)continue;
     const {market:name,source,kind,asset}=first;
     const report={market:name,source,kind,asset,views:{}};
     const views=report.views;
@@ -141,7 +141,8 @@ export function dislocationReport(rows,{asOf,knowledgeAsOf,market=null},{demo,st
           }
         }
       }
-      views.basis={series:basisSeries,excluded:ambiguity(marks),metrics:{latest:last?.mark===anchor&&last?basisSeries.at(-1):baseline},comparisons:peers};
+      views.basis={series:basisSeries,excluded:ambiguity(marks),metrics:{latest:last?.mark===anchor&&last?basisSeries.at(-1):baseline},comparisons:peers,
+        ...(anchor?.reference?.startsWith('velocity-dlob:')?{note:'Provider-reported DLOB mark; USD spot uses a reviewed asset mapping.'}:{})};
       const events=history.filter(r=>r.finality==='finalized'&&supports(r,'liquidation'));
       const hours=new Map();
       for(const row of events){

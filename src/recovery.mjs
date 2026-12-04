@@ -1,3 +1,4 @@
+import {migrations} from './migrate-postgres.mjs';
 import {backup,DatabaseSync} from 'node:sqlite';
 import {createHash,createHmac,timingSafeEqual} from 'node:crypto';
 import {createReadStream} from 'node:fs';
@@ -165,9 +166,15 @@ async function postgresRestore(path, work) {
   });
 }
 
+function validMigrationFacts(facts){
+  const history=facts.migrations??{};
+  const count=Object.keys(history).length;
+  return count>=4&&count<=migrations.length&&migrations.slice(0,count).every(path=>hex.test(history[path]??''));
+}
+
 function validateFacts(facts, kind, rights) {
   if (!(facts.oldest===null||Number.isSafeInteger(facts.oldest)&&facts.oldest>=rights.oldest) ||
-      kind==='postgres'&&(facts.scope!==rights.scope||facts.invalid!==0||!facts.schema||!facts.constraints||!facts.triggers||![4,5].includes(Object.keys(facts.migrations??{}).length)))throw Error('Backup has expired or inconsistent records');
+      kind==='postgres'&&(facts.scope!==rights.scope||facts.invalid!==0||!facts.schema||!facts.constraints||!facts.triggers||!validMigrationFacts(facts)))throw Error('Backup has expired or inconsistent records');
 }
 
 export async function createBackup({kind,root,source,key,rights,clock=Date.now,snapshot=postgresSnapshot}) {
