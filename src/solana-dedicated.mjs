@@ -1,3 +1,4 @@
+import {fingerprint} from './intelligence.mjs';
 import {boundedJSON,publicKey} from './provider.mjs';
 
 const mainnet='5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d';
@@ -69,20 +70,25 @@ export async function qualifyDedicatedMainnet({account,signature,env,fetchImpl=f
   const result=await compare(env,fetchImpl,async(rpc,tip)=>{
     const [raw,transaction]=await Promise.all([
       rpc.call('getAccountInfo',[account,{encoding:'base64',commitment:'finalized',dataSlice:{offset:0,length:0}}]),
-      rpc.call('getTransaction',[signature,{encoding:'json',commitment:'finalized',maxSupportedTransactionVersion:0}])
+      rpc.call('getTransaction',[signature,{encoding:'json',commitment:'finalized',maxSupportedTransactionVersion:1}])
     ]);
     const {slot,value}=context(raw);
     if(!nearTip(slot,tip)||!publicKey(value?.owner)||!uint(value.lamports)||typeof value.executable!=='boolean'||
-       !uint(transaction?.slot)||transaction.slot===0||transaction.slot>tip||
-       transaction?.transaction?.signatures?.[0]!==signature||!transaction.meta||!Object.hasOwn(transaction.meta,'err'))
+       !uint(transaction?.slot)||transaction.slot===0||transaction.slot>tip+150||
+       transaction?.transaction?.signatures?.[0]!==signature||
+       !['legacy',0,1].includes(transaction.version)||!uint(transaction.blockTime)||transaction.blockTime===0||
+       !transaction.transaction.message||typeof transaction.transaction.message!=='object'||Array.isArray(transaction.transaction.message)||!transaction.meta||!Object.hasOwn(transaction.meta,'err'))
       throw Error('Invalid or missing finalized evidence');
     return {account:{slot,owner:value.owner,lamports:String(value.lamports),executable:value.executable},
-      transaction:{slot:transaction.slot,signature,success:transaction.meta.err===null}};
+      transaction:{slot:transaction.slot,signature,version:transaction.version,blockTime:transaction.blockTime,
+        messageSha256:fingerprint(transaction.transaction.message),success:transaction.meta.err===null}};
   });
   if(!result.reason){
     const [a,b]=result.providers;
     if(a.account.owner!==b.account.owner||a.account.lamports!==b.account.lamports||a.account.executable!==b.account.executable||
-       a.transaction.slot!==b.transaction.slot||a.transaction.success!==b.transaction.success||
+       a.transaction.slot!==b.transaction.slot||a.transaction.version!==b.transaction.version||
+       a.transaction.blockTime!==b.transaction.blockTime||a.transaction.messageSha256!==b.transaction.messageSha256||
+       a.transaction.success!==b.transaction.success||
        Math.abs(a.account.slot-b.account.slot)>150)result.reason='provider-disagreement';
   }
   return {...result,state:result.reason?'unavailable':'rpc-agreement'};

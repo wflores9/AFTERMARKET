@@ -18,11 +18,13 @@ function fixtures(change=(value)=>value){
   assert.equal(opts.headers['x-api-key'],helius?undefined:env.AM_ORBITFLARE_LICENSE_KEY);
   const {method,params}=JSON.parse(opts.body);
   const slot=helius?550:551;
+  if(method==='getTransaction')assert.equal(params[1].maxSupportedTransactionVersion,1);
   if(method!=='getGenesisHash')assert.match(JSON.stringify(params),/finalized/);
   const results={
     getGenesisHash:genesis,getSlot:slot,getBalance:ctx(2000000000,slot),
     getAccountInfo:ctx({owner:address,lamports:1000,executable:false},slot),
-    getTransaction:{slot:500,transaction:{signatures:[signature]},meta:{err:null}},
+    getTransaction:{slot:553,version:1,blockTime:now/1000,
+      transaction:{signatures:[signature],message:{accountKeys:[address]}},meta:{err:null}},
     getTokenAccountsByOwner:ctx(params[1]?.programId?.startsWith('Tokenkeg')?[{
       pubkey:mint,account:{owner:params[1].programId,data:{parsed:{type:'account',
         info:{owner:address,mint,tokenAmount:{amount:'9007199254740993',decimals:9}}}}}
@@ -37,6 +39,11 @@ test('dedicated mainnet verifies full genesis, finalized slots, account and requ
  assert.equal(q.state,'rpc-agreement');
  assert.equal(q.slotGap,1);
  assert.equal(q.providers[0].transaction.signature,signature);
+ assert.equal(q.providers[0].transaction.version,1);
+ assert.match(q.providers[0].transaction.messageSha256,/^[a-f0-9]{64}$/);
+ const mismatch=await qualifyDedicatedMainnet({account:address,signature,env,fetchImpl:fixtures((value,method,helius)=>
+   !helius&&method==='getTransaction'?{...value,transaction:{...value.transaction,message:{accountKeys:[mint]}}}:value)});
+ assert.equal(mismatch.reason,'provider-disagreement');
  assert.equal(q.providerIndependence,'not-qualified');
  assert.equal(JSON.stringify(q).includes(env.AM_HELIUS_RPC_KEY),false);
  const wrong=await qualifyDedicatedMainnet({account:address,signature,env,fetchImpl:fixtures((value,method,helius)=>
