@@ -20,6 +20,7 @@ function expireView(key, until, clear){
   check();
 }
 function clearPrivateViews(){
+  clearWalletConnection();
   accessRevision++;
   request++;
   expireView('atlas');
@@ -110,6 +111,8 @@ async function accountStatus(){
   try{const r=await fetch('/api/account');if(!r.ok)throw Error();const a=await r.json();
     $('account-status').textContent=a.signedIn?'Signed in · '+a.plan+' · Free beta':'Guest researcher · Free beta';
     $('research-access').hidden=!a.privateResearch;
+    $('wallet-research').hidden=a.walletRead!==true;
+    if(a.walletRead!==true)clearWalletConnection();
     $('sign-in').hidden=a.signedIn||a.accountAvailable===false;$('sign-out').hidden=!a.signedIn;
   }catch{$('account-status').textContent='Membership service unavailable';}
 }
@@ -349,3 +352,102 @@ function renderDislocation(out,report){
  }
  show('funding');
 }
+
+// Wallet Standard discovery only. Signing features are never invoked.
+const standardWallets=new Map();
+let walletCurrent=null,walletVersion=0,walletUnsubscribe=null;
+function clearWalletHoldings(){
+  walletVersion++;
+  expireView('wallet');
+  $('wallet-holdings').replaceChildren();
+}
+function clearWalletConnection(){
+  clearWalletHoldings();
+  try{walletUnsubscribe?.();}catch{}
+  walletUnsubscribe=null;
+  walletCurrent=null;
+  $('wallet-account').replaceChildren();
+  $('wallet-account').disabled=true;
+  $('wallet-read').disabled=true;
+  $('wallet-disconnect').disabled=true;
+  $('wallet-status').textContent='';
+}
+function showWalletAccounts(accounts){
+  clearWalletHoldings();
+  const select=$('wallet-account');
+  select.replaceChildren();
+  for(const account of Array.isArray(accounts)?accounts.slice(0,20):[]){
+    if(!Array.isArray(account?.chains)||!account.chains.includes('solana:mainnet')||
+       !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(account.address??''))continue;
+    select.append(new Option(account.address,account.address));
+  }
+  select.disabled=select.options.length===0;
+  $('wallet-read').disabled=select.disabled;
+  $('wallet-status').textContent=select.disabled?'No compatible Solana mainnet accounts.':'Account selected. Holdings have not been requested.';
+}
+function registerWallets(...wallets){
+  for(const wallet of wallets){
+    if(standardWallets.size>=24||!Array.isArray(wallet?.chains)||!wallet.chains.includes('solana:mainnet')||
+       typeof wallet.features?.['standard:connect']?.connect!=='function'||typeof wallet.name!=='string'||
+       wallet.name.length<1||wallet.name.length>80||[...standardWallets.values()].includes(wallet))continue;
+    const id=String(standardWallets.size);
+    standardWallets.set(id,wallet);
+    $('wallet-provider').append(new Option(wallet.name,id));
+  }
+  $('wallet-connect').disabled=standardWallets.size===0;
+}
+const walletRegistration=Object.freeze({register:registerWallets});
+window.addEventListener('wallet-standard:register-wallet',event=>{
+  if(typeof event.detail==='function'){try{event.detail(walletRegistration);}catch{}}
+});
+window.dispatchEvent(new CustomEvent('wallet-standard:app-ready',{detail:walletRegistration}));
+$('wallet-provider').addEventListener('change',clearWalletConnection);
+$('wallet-account').addEventListener('change',clearWalletHoldings);
+$('wallet-connect').addEventListener('click',async()=>{
+  clearWalletConnection();
+  const wallet=standardWallets.get($('wallet-provider').value);
+  if(!wallet)return;
+  const pending=walletVersion;
+  try{
+    const {accounts}=await wallet.features['standard:connect'].connect();
+    if(pending!==walletVersion)return;
+    walletCurrent=wallet;
+    $('wallet-disconnect').disabled=false;
+    const events=wallet.features['standard:events'];
+    if(typeof events?.on==='function')walletUnsubscribe=events.on('change',change=>{
+      if(walletCurrent===wallet&&change&&Object.hasOwn(change,'accounts'))showWalletAccounts(change.accounts);
+    });
+    showWalletAccounts(accounts);
+  }catch{if(pending===walletVersion)$('wallet-status').textContent='Wallet connection was unavailable or declined.';}
+});
+$('wallet-disconnect').addEventListener('click',async()=>{
+  const feature=walletCurrent?.features['standard:disconnect'];
+  clearWalletConnection();
+  try{if(typeof feature?.disconnect==='function')await feature.disconnect();}catch{}
+});
+$('wallet-read').addEventListener('click',async()=>{
+  clearWalletHoldings();
+  const pending=walletVersion,address=$('wallet-account').value;
+  if(!walletCurrent||!address||!researchToken){
+    $('wallet-status').textContent='Unlock private research before requesting holdings.';
+    return;
+  }
+  try{
+    const response=await fetch('/api/wallet-holdings',{method:'POST',redirect:'error',cache:'no-store',
+      headers:{'Content-Type':'application/json',Authorization:'Bearer '+researchToken},body:JSON.stringify({address})});
+    const data=await response.json();
+    if(pending!==walletVersion)return;
+    if(!response.ok||data.state!=='rpc-agreement')throw Error();
+    const target=$('wallet-holdings');
+    $('wallet-status').textContent='Two RPC destinations agreed. Operational independence is unqualified.';
+    target.append(el('p','Receipt time (UTC) '+data.knownAt),el('p','Native SOL: '+data.nativeLamports+' lamports'),
+      el('p','Wrapped SOL: '+data.exposure.wrappedAtomic+' atomic units · Related research: '+data.exposure.relatedResearch),
+      el('p','Portfolio valuation and derivatives positions are unavailable.'));
+    const list=el('ul');
+    for(const row of data.holdings)list.append(el('li',row.mint+' · '+row.amount+' atomic units · '+row.decimals+' decimals'));
+    target.append(list);
+    expireView('wallet',response.headers.get('Research-Valid-Until'),()=>{
+      target.replaceChildren();$('wallet-status').textContent='Wallet evidence expired. Read holdings again for a fresh receipt.';
+    });
+  }catch{if(pending===walletVersion)$('wallet-status').textContent='Wallet evidence unavailable.';}
+});

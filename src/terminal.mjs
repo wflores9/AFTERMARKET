@@ -1,3 +1,4 @@
+import {readWalletHoldings} from './solana-dedicated.mjs';
 import {createServer} from 'node:http';
 import {readFileSync,existsSync} from 'node:fs';
 import {AccessStore,entitlement} from './access.mjs';
@@ -18,8 +19,9 @@ const assets=new Map([
   ['/terminal.css',['terminal.css','text/css; charset=utf-8']],
   ['/terminal.js',['terminal.js','text/javascript; charset=utf-8']]
 ]);
-export function terminalHandler({database='data/market.sqlite',clock=Date.now,originHost='127.0.0.1:4173',accessStore=null,env={},postgres=null,demo=false,policy=Object.freeze({beta:true,commercialEnabled:false,exportRights:false})}={}){
+export function terminalHandler({database='data/market.sqlite',clock=Date.now,originHost='127.0.0.1:4173',accessStore=null,env={},postgres=null,demo=false,walletFetch=fetch,policy=Object.freeze({beta:true,commercialEnabled:false,exportRights:false})}={}){
   const allow=limiter({limit:60,clock}),allowSignIn=limiter({limit:8,clock});
+  const allowWallet=limiter({limit:2,clock});
   return async (req,res)=>{
     const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'self'; img-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"};
     function send(status,type,body,extra={}){res.writeHead(status,{...headers,'Content-Type':type,...extra});res.end(body);}
@@ -31,7 +33,29 @@ export function terminalHandler({database='data/market.sqlite',clock=Date.now,or
       const key=req.socket?.remoteAddress??'local';
       if(url.pathname.startsWith('/api/')&&(!allow(key)||url.pathname==='/api/account/sign-in'&&!allowSignIn(key)))return json(429,{error:'request limit reached'},{'Retry-After':'60'});
       const privateResearch=!demo&&env.AM_PRIVATE_RESEARCH_AUTHORIZED==='yes'&&env.AM_OBSERVED_DATA_AUTHORIZED==='yes';
-      if(['/api/account','/api/account/sign-in','/api/account/sign-out'].includes(url.pathname))return await accountRoute(req,url,{store:accessStore,policy,clock,json,privateResearch});
+      const walletRead=privateResearch&&env.AM_COMPETITION==='solana-competition'&&env.AM_WALLET_READ_AUTHORIZED==='yes';
+      if(url.pathname==='/api/wallet-holdings'){
+        if(!walletRead)return json(404,{state:'unavailable'});
+        if(req.method!=='POST')return json(405,{error:'method not allowed'});
+        if(url.search||req.headers.origin!=='http://'+originHost||req.headers['content-type']!=='application/json'||
+           !operatorAuthorized(req.headers.authorization,env.AM_RESEARCH_TOKEN))return json(403,{state:'unavailable'});
+        if(!allowWallet('private-wallet-rpc'))return json(429,{state:'unavailable'},{'Retry-After':'60'});
+        const rights=retention(env,'research',clock());
+        let size=0;
+        const chunks=[];
+        for await(const part of req){
+          size+=part.length;
+          if(size>256)return json(400,{state:'unavailable'});
+          chunks.push(part);
+        }
+        const body=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        if(!body||Object.keys(body).length!==1||typeof body.address!=='string')return json(400,{state:'unavailable'});
+        const holdings=await readWalletHoldings({address:body.address,env,clock,fetchImpl:walletFetch});
+        const current=assertCurrentPolicy(env,'research',rights,clock);
+        return json(holdings.state==='rpc-agreement'?200:503,holdings,
+          {'Research-Valid-Until':new Date(Math.min(current.expiresAt,clock()+60000)).toISOString()});
+      }
+      if(['/api/account','/api/account/sign-in','/api/account/sign-out'].includes(url.pathname))return await accountRoute(req,url,{store:accessStore,policy,clock,json,privateResearch,walletRead});
       if(req.method!=='GET')return json(405,{error:'method not allowed'});
       const allowed=()=>operatorAuthorized(req.headers?.authorization,env.AM_RESEARCH_TOKEN)||!!accountContext(accessStore,req,clock());
       let deadline;

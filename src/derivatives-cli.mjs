@@ -1,9 +1,10 @@
+import {derivativeReport} from './derivatives-research.mjs';
 import {mkdirSync} from 'node:fs';
 import {Store} from './store.mjs';
 import {DERIVATIVES_SCOPE} from './derivatives.mjs';
 import {collectComparableSpot} from './jupiter-spot.mjs';
 import {collectDerivative} from './derivatives-providers.mjs';
-import {recordDerivativeCooldown,reserveDerivative,writeSqliteDerivatives,replayDerivativeBatches} from './derivatives-sqlite.mjs';
+import {recordDerivativeCooldown,reserveDerivative,readSqliteDerivatives,writeSqliteDerivatives,replayDerivativeBatches} from './derivatives-sqlite.mjs';
 import {writePostgresDerivatives} from './derivatives-postgres.mjs';
 import {openPostgres} from './postgres-runtime.mjs';
 import {retention,assertCurrentPolicy} from './retention.mjs';
@@ -14,7 +15,8 @@ const [command,provider,market,...extra]=process.argv.slice(2);
 let store,pool,client;
 try{
   if(env.AM_COMPETITION!==DERIVATIVES_SCOPE||env.AM_DERIVATIVES_STORAGE_AUTHORIZED!=='yes'||extra.length||
-    !['collect','replay'].includes(command)||command==='replay'&&provider!==undefined)throw Error('Derivative storage unauthorized');
+    !['collect','replay','report'].includes(command)||command==='replay'&&provider!==undefined||
+    command==='report'&&(provider!==undefined||env.AM_DERIVATIVES_PRIVATE_REPORT_AUTHORIZED!=='yes'))throw Error('Derivative storage unauthorized');
   const action=command==='collect'?'derivatives-collect':'research';
   const rights=retention(env,action);
   const authorize=()=>assertCurrentPolicy(env,action,rights,Date.now);
@@ -30,6 +32,15 @@ try{
       onCooldown:(source,now,delay)=>recordDerivativeCooldown(store,source,now,delay)});
     const current=authorize();
     console.log(JSON.stringify(writeSqliteDerivatives(store,rows.filter(row=>Date.parse(row.observedAt)>current.oldest))));
+  }else if(command==='report'){
+    const current=authorize();
+    const asOf=new Date(current.checkedAt).toISOString();
+    const options={asOf,knowledgeAsOf:asOf};
+    const rows=readSqliteDerivatives(store.db,options,current);
+    const report=derivativeReport(rows,options,{staleMs:current.staleMs});
+    authorize();
+    console.log(JSON.stringify(report));
+    if(report.state==='unavailable')process.exitCode=1;
   }else{
     const asOf=new Date().toISOString();
     pool=await openPostgres(env.AM_DERIVATIVES_WRITE_URL);

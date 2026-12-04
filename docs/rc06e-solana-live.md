@@ -1,0 +1,18 @@
+# RC 06-E Solana competition integration
+
+Candidate branch starts at the accepted RC 08 checkpoint, excluding the RC 09 commercial branch. The existing protected RC 06 deployment is a separate synthetic build. This document does not authorize changing it.
+
+## Live qualification gates
+
+- Use the authorized complimentary mainnet Helius and OrbitFlare entitlements. Bind `AM_HELIUS_RPC_KEY` and `AM_ORBITFLARE_LICENSE_KEY` through secure environment configuration and confirm the assigned `AM_ORBITFLARE_REGION`. Keep the fixed provider hosts. Enable `AM_RESEARCH_NETWORK_AUTHORIZED`, `AM_DEDICATED_RPC_AUTHORIZED` and the exact `AM_SOLANA_RPC_NETWORK=solana-mainnet-beta` only for the approved test. Do not paste keys or credentialed URLs into chat or logs.
+- Run `npm run advanced -- qualify-mainnet ACCOUNT SIGNATURE` using a reviewed public mainnet account and finalized signature. The receipt reports full genesis hash, finalized slots, account owner/balance/executable state, and matching signature, transaction slot and status. RPC agreement is distinct from proof of operational independence, transaction instruction semantics, or settlement. Unknown/missing, divergent or stale evidence is withheld.
+- Drift funding and DLOB depth require separate approved endpoint and data-use references. Jupiter Prediction and spot require the corresponding API entitlement, credentials and scope. Use the existing Solana-scoped collectors and retention checks. Persist the permitted evidence privately. Run `npm run derivatives -- report` with the Solana storage and research permissions and `AM_DERIVATIVES_PRIVATE_REPORT_AUTHORIZED=yes` to render a point-in-time observed report from retained SQLite. The report makes no provider request and must stay private. Unavailable inputs remain unavailable. Do not imply finalized liquidation coverage, independent settlement or market-wide OI.
+- A live recording requires owner authorization to display the exact provider evidence. Keep fixture rehearsal and observed captures distinct. Print neither RPC keys nor raw account panels during recording. The public synthetic Worker cannot call the local wallet endpoint.
+
+## Wallet qualification
+
+The private Node terminal can offer Wallet Standard discovery only when private Solana research and `AM_WALLET_READ_AUTHORIZED=yes` are enabled. Standard Connect requests public account access. Selecting an account sends no request to AFTERMARKET until the user chooses Read holdings. A separately unlocked private operator session is required. This endpoint accepts addresses in a bounded, same-origin POST, does not persist them, uses finalized Helius and OrbitFlare calls and allows two reads per minute. A receipt expires from the display after one minute or earlier if the research grant expires. Changing account, disconnecting, or locking research clears the visible evidence.
+
+The holdings view shows native SOL and parsed SPL Token/Token-2022 atomic quantities after agreement. Wrapped SOL is identified separately and linked to the SOL perpetual market context. No wallet positions or USD valuation are implied. The app does not request signatures, transactions, custody, token approvals or trading. The desktop/tablet/mobile fixtures represent Wallet Standard behavior, not certification of installed Phantom, Solflare or Backpack releases. Mobile Safari without a registered Wallet Standard provider needs an approved compatible wallet browser; no wallet-specific deep link is enabled.
+
+[Wallet Standard app registration](https://github.com/wallet-standard/wallet-standard/blob/master/packages/core/app/src/wallets.ts) · [Solana network identity](https://solana.com/developers/docs/rpc/http/getgenesishash)

@@ -142,3 +142,72 @@ test('local Chromium synthetic terminal',async t=>{
     await new Promise(resolve=>server.close(resolve));
   }
 });
+
+test('wallet-standard connects read-only and clears holdings at responsive widths',async t=>{
+  const token='a'.repeat(43),address='1'.repeat(32),genesis='5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d';
+  const env={AM_COMPETITION:'solana-competition',AM_PRIVATE_RESEARCH_AUTHORIZED:'yes',AM_OBSERVED_DATA_AUTHORIZED:'yes',
+    AM_WALLET_READ_AUTHORIZED:'yes',AM_RESEARCH_NETWORK_AUTHORIZED:'yes',AM_DEDICATED_RPC_AUTHORIZED:'yes',
+    AM_SOLANA_RPC_NETWORK:'solana-mainnet-beta',AM_ORBITFLARE_REGION:'ny',AM_HELIUS_RPC_KEY:'b'.repeat(24),
+    AM_ORBITFLARE_LICENSE_KEY:'c'.repeat(24),AM_RESEARCH_TOKEN:token,
+    AM_RETENTION_POLICY:JSON.stringify({scope:'solana-competition',approvedAt:new Date(Date.now()-1000).toISOString(),
+      expiresAt:new Date(Date.now()+3600000).toISOString(),approval:'browser-fixture',maxAgeDays:1,staleHours:1,
+      permissions:{research:true}})};
+  let handle,received=0,browser;
+  const server=createServer((req,res)=>handle(req,res));
+  try{
+    server.listen(0,'127.0.0.1');
+    await once(server,'listening');
+    const host='127.0.0.1:'+server.address().port,origin='http://'+host;
+    const walletFetch=async(_url,opts)=>{
+      received++;
+      const {method}=JSON.parse(opts.body),slot=80;
+      const responses={getGenesisHash:genesis,getSlot:slot,
+        getBalance:{context:{slot},value:500000000},getTokenAccountsByOwner:{context:{slot},value:[]}};
+      assert.ok(Object.hasOwn(responses,method));
+      return Response.json({jsonrpc:'2.0',id:1,result:responses[method]});
+    };
+    browser=await chromium.launch({executablePath:process.env.AM_QUALIFY_CHROMIUM||'/usr/bin/google-chrome',
+      chromiumSandbox:true,headless:true,args:['--disable-background-networking']});
+    for(const [name,width,height] of [['Phantom fixture',1440,900],['Solflare fixture',820,1180],['Backpack fixture',390,844]]){
+      handle=terminalHandler({originHost:host,env,walletFetch});
+      await t.test(name,async()=>{
+        const page=await browser.newPage({viewport:{width,height},isMobile:width<1000,hasTouch:width<1000,serviceWorkers:'block'});
+        try{
+          await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+          await page.addInitScript(({name,address})=>{
+            let onChange;
+            const wallet={name,chains:['solana:mainnet'],features:{
+              'standard:connect':{async connect(){return {accounts:[{chains:['solana:mainnet'],address}]};}},
+              'standard:events':{on(_event,fn){onChange=fn;return ()=>{onChange=undefined;};}},
+              'standard:disconnect':{async disconnect(){}},
+              'solana:signTransaction':{async signTransaction(){throw Error('Signing is forbidden');}}
+            }};
+            addEventListener('wallet-standard:app-ready',event=>event.detail.register(wallet));
+            window.removeFixtureAccounts=()=>onChange?.({accounts:[]});
+          },{name,address});
+          const before=received;
+          await page.goto(origin);
+          await page.getByLabel('Private research token').fill(token);
+          await page.getByRole('button',{name:'Unlock research'}).click();
+          await page.getByLabel('Compatible Solana wallet').selectOption({label:name});
+          await page.getByRole('button',{name:'Connect wallet',exact:true}).click();
+          await page.getByText('Account selected. Holdings have not been requested.').waitFor();
+          assert.equal(received,before);
+          const denied=await page.request.post(origin+'/api/wallet-holdings',{data:{address},headers:{origin}});
+          assert.equal(denied.status(),403);
+          await page.getByRole('button',{name:'Read holdings'}).click();
+          await page.getByText('Native SOL: 500000000 lamports',{exact:true}).waitFor();
+          assert.equal(received,before+10);
+          await page.evaluate(()=>window.removeFixtureAccounts());
+          await page.getByText('No compatible Solana mainnet accounts.').waitFor();
+          assert.equal(await page.getByText('Native SOL: 500000000 lamports',{exact:true}).isVisible(),false);
+          await page.getByRole('button',{name:'Disconnect wallet'}).click();
+        }finally{await page.close();}
+      });
+
+    }
+  }finally{
+    await browser?.close();
+    if(server.listening)await new Promise(resolve=>server.close(resolve));
+  }
+});
