@@ -1,3 +1,5 @@
+import {corroborateFinalizedTransaction} from './solana-finality.mjs';
+import {collectJupiterSpot} from './jupiter-spot.mjs';
 import {quoteLadder} from './liquidity.mjs';
 import {verifyPoolAccounts} from './solana-verify.mjs';
 import {corroborate,corroborateDedicated} from './rpc-corroboration.mjs';
@@ -14,6 +16,8 @@ try{
   }
   else if(kind==='corroborate-record'&&rest.length===1)result=await recordCorroboration({pool:a,baseMint:b,quoteMint:c,expectedProgram:rest[0]});
   else if(kind==='corroborate'&&process.env.AM_SOLANA_RPC_NETWORK==='solana-mainnet-beta'&&rest.length===1)result=await corroborate({pool:a,baseMint:b,quoteMint:c,expectedProgram:rest[0],secondary:'https://solana-rpc.publicnode.com/',authorized:true});
+  else if(kind==='finality'&&b===undefined)result=await corroborateFinalizedTransaction({signature:a,env:process.env});
+  else if(kind==='spot-evidence'&&b===undefined)result=await collectJupiterSpot({mint:a,env:process.env});
   else throw Error('invalid command');
   console.log(JSON.stringify(result,null,2));
 }catch{console.error('Research request stopped: configuration, authorization or provider failure');process.exitCode=1;}

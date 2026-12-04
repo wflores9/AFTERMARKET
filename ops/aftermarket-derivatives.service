@@ -1,0 +1,17 @@
+[Unit]
+Description=AFTERMARKET governed derivatives collection
+
+[Service]
+Type=oneshot
+User=aftermarket
+Group=aftermarket
+WorkingDirectory=/opt/aftermarket/solana
+EnvironmentFile=/etc/aftermarket/derivatives.env
+ExecStart=/usr/bin/node /opt/aftermarket/solana/src/derivatives-cli.mjs collect ${AM_DERIVATIVES_SCHEDULE_PROVIDER} ${AM_DERIVATIVES_SCHEDULE_MARKET}
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/opt/aftermarket/solana/data
+TimeoutStartSec=60

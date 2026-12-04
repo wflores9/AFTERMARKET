@@ -17,7 +17,9 @@ const configuredMetrics={
 };
 
 export function qualifiedDerivativeMetric(row,key){
-  return row.metrics[key]&&(row.source==='synthetic'||configuredMetrics[row.source]?.has(key));
+  const restingDepth=row.source==='drift'&&row.slot!==null&&row.record==='dlob:'+row.slot+':'+row.depthBandBps&&
+    row.reference==='velocity-dlob:'+row.slot&&['bidDepth','askDepth'].includes(key);
+  return row.metrics[key]&&(row.source==='synthetic'||restingDepth||configuredMetrics[row.source]?.has(key));
 }
 
 const perp=new Set(['funding','markTwap','indexTwap','mark','spot','openInterest','liquidation','bidDepth','askDepth','volume']);

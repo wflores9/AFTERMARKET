@@ -155,7 +155,7 @@ export function dislocationReport(rows,{asOf,knowledgeAsOf,market=null},{demo,st
       const largest=buckets.reduce((max,list)=>sum(list)>max?sum(list):max,0n);
       views.liquidations={series:buckets.map(list=>calc(sum(list),SCALE,'USD',list)),
         metrics:{sampleNotional:events.length?calc(total,SCALE,'USD',events):baseline,
-          largestHourShare:total>0n?calc(largest*100n,total,'%',events):baseline},note:events.length+' finalized events in sample'};
+          largestHourShare:total>0n?calc(largest*100n,total,'%',events):baseline},note:events.length+' finalized events across '+buckets.length+' sampled UTC hours. Unobserved hours are unavailable.'};
       const depths=samples(history,r=>r.depthBandBps!==null&&supports(r,'bidDepth')&&supports(r,'askDepth'));
       const amount=r=>raw(r.metrics.bidDepth)+raw(r.metrics.askDepth);
       const depthPair=latestPair(depths);
