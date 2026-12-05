@@ -109,11 +109,12 @@ load();
 
 async function accountStatus(){
   try{const r=await fetch('/api/account');if(!r.ok)throw Error();const a=await r.json();
-    $('account-status').textContent=a.signedIn?'Signed in · '+a.plan+' · Free beta':'Guest researcher · Free beta';
+    $('account-status').textContent=a.ownerAccess?'Owner authenticated · Private research':
+      a.signedIn?'Signed in · '+a.plan+' · Free beta':'Guest researcher · Free beta';
     $('research-access').hidden=!a.privateResearch;
     $('wallet-research').hidden=a.walletRead!==true;
     if(a.walletRead!==true)clearWalletConnection();
-    $('sign-in').hidden=a.signedIn||a.accountAvailable===false;$('sign-out').hidden=!a.signedIn;
+    $('sign-in').hidden=a.signedIn||a.accountAvailable===false;$('sign-out').hidden=!a.signedIn||a.accountAvailable===false;
   }catch{$('account-status').textContent='Membership service unavailable';}
 }
 $('sign-in').addEventListener('submit',async e=>{
@@ -255,6 +256,7 @@ researchForm('derivative-form','derivative-result','/api/derivatives',()=>{
 },(out,data)=>{
  out.replaceChildren();
  modeLabel(out,data);
+ if(data.datasetMode==='observed')out.append(el('p','OBSERVED SOLANA RESEARCH · Private evidence'));
  renderDislocation(out,data.dislocation);
  for(const market of data.markets){
   out.append(el('h3',(market.source==='velocity-onchain'?market.asset+'-PERP':market.market)+' · '+market.kind),
