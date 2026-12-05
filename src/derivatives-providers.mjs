@@ -2,9 +2,10 @@ import {boundedJSON,publicKey,retryDelay} from './provider.mjs';
 import {atomic,DERIVATIVES_SCOPE,evidence,identifier} from './derivatives.mjs';
 import {driftMarkets,driftOrderbook} from './drift-orderbook.mjs';
 const orderbook='https://dlob.velocity.exchange/l2';
-const drift='https://data.api.drift.trade/fundingRates';
+const fundingHost='https://data.velocity.exchange';
+const fundingPageSize=20;
 const prediction='https://api.jup.ag/prediction/v1/markets/';
-const seconds=s=>typeof s==='string'&&/^\d{1,10}$/.test(s)?Number(s):s;
+
 
 export async function collectDerivative({source,market,env,authorize,reserve,onCooldown=()=>{},clock=Date.now,fetchImpl=fetch}){
   const approvals={drift:'AM_DRIFT_DATA_APPROVAL','drift-dlob':'AM_DRIFT_DLOB_DATA_APPROVAL',
@@ -17,8 +18,10 @@ export async function collectDerivative({source,market,env,authorize,reserve,onC
   authorize();
   await reserve(source==='drift-dlob'?'drift':source,clock());
   authorize();
-  const url=source==='drift'?drift+'?marketIndex='+market:
-    source==='drift-dlob'?orderbook+'?marketName='+driftMarkets.get(market)+'-PERP&depth=100&includeIndicative=false':
+  const asset=driftMarkets.get(market);
+  const symbol=asset+'-PERP';
+  const url=source==='drift'?fundingHost+'/market/'+symbol+'/fundingRates?limit='+fundingPageSize:
+    source==='drift-dlob'?orderbook+'?marketName='+symbol+'&depth=100&includeIndicative=false':
     prediction+encodeURIComponent(market);
   const response=await fetchImpl(url,{method:'GET',redirect:'error',signal:AbortSignal.timeout(8000),
     headers:{accept:'application/json',...(source==='jupiter-prediction'?{'x-api-key':env.AM_JUP_PREDICTION_KEY}:{})}});
@@ -36,14 +39,20 @@ export async function collectDerivative({source,market,env,authorize,reserve,onC
   const knownAt=new Date(clock()).toISOString();
   const common={scope:DERIVATIVES_SCOPE,source,market,knownAt,finality:'unverified',slot:null,outcome:null,depthBandBps:null};
   if(source==='drift'){
-    if(!Array.isArray(raw?.fundingRates)||raw.fundingRates.length>500)throw Error('Invalid Drift funding response');
-    return raw.fundingRates.map(r=>{
-      const epoch=seconds(r.ts);
-      if(r.marketIndex!==Number(market)||!Number.isSafeInteger(epoch)||epoch<1||
+    // Read only the latest bounded page. The glossary retains protocol integer units.
+    if(raw?.success!==true||!Array.isArray(raw.records)||raw.records.length>fundingPageSize||
+      (raw.meta!==undefined&&(!raw.meta||typeof raw.meta!=='object'||Array.isArray(raw.meta)||
+        (raw.meta.nextPage!=null&&(typeof raw.meta.nextPage!=='string'||!raw.meta.nextPage||raw.meta.nextPage.length>512)))))
+      throw Error('Invalid Velocity funding response');
+    return raw.records.map(r=>{
+      if(r?.marketIndex!==Number(market)||r.symbol!==symbol||
+        !Number.isSafeInteger(r.txSigIndex)||r.txSigIndex<0||
         typeof r.txSig!=='string'||!/^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(r.txSig)||
         typeof r.recordId!=='string'||!/^\d{1,24}$/.test(r.recordId)||
-        !Number.isSafeInteger(r.slot)||r.slot<1)throw Error('Invalid Drift event identity');
-      return evidence({...common,kind:'perpetual',asset:driftMarkets.get(market),observedAt:new Date(epoch*1000).toISOString(),
+        !Number.isSafeInteger(r.slot)||r.slot<1)throw Error('Invalid Velocity funding event identity');
+      if(!Number.isSafeInteger(r.ts)||r.ts<1||r.ts>Math.floor(Date.parse(knownAt)/1000))
+        throw Error('Invalid Velocity funding timestamp');
+      return evidence({...common,kind:'perpetual',asset,observedAt:new Date(r.ts*1000).toISOString(),
         record:r.txSig+':'+r.recordId,reference:r.txSig,slot:r.slot,metrics:{
           funding:atomic(r.fundingRate,9,'quote/base'),markTwap:atomic(r.markPriceTwap,6,'quote/base'),
           indexTwap:atomic(r.oraclePriceTwap,6,'quote/base')
