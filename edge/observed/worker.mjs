@@ -8,7 +8,17 @@ const headers={
   'Content-Security-Policy':"default-src 'none'; script-src 'self'; img-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 };
 const json=(status,body)=>Response.json(body,{status,headers});
-const assets=new Set(['/','/about','/brand-mark.svg','/brand-mark-reversed.svg','/favicon.svg','/terminal.css','/terminal.js']);
+// The upload transport may store generic MIME metadata. Serve only the known
+// asset routes and assign their media types independently of that metadata.
+const assets=new Map([
+  ['/',['/index.html','text/html; charset=utf-8']],
+  ['/about',['/about.html','text/html; charset=utf-8']],
+  ['/brand-mark.svg',['/brand-mark.svg','image/svg+xml']],
+  ['/brand-mark-reversed.svg',['/brand-mark-reversed.svg','image/svg+xml']],
+  ['/favicon.svg',['/favicon.svg','image/svg+xml']],
+  ['/terminal.css',['/terminal.css','text/css; charset=utf-8']],
+  ['/terminal.js',['/terminal.js','text/javascript; charset=utf-8']]
+]);
 
 export function observedWorker({checkOwner=ownerAccess()}={}){
   return async (request,env)=>{
@@ -30,13 +40,14 @@ export function observedWorker({checkOwner=ownerAccess()}={}){
         return new Response(response.body,{status:response.status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
       }catch{return json(503,{error:'Research unavailable'});}
     }
-    if(!assets.has(url.pathname))return json(404,{error:'Not found'});
+    const asset=assets.get(url.pathname);
+    if(!asset)return json(404,{error:'Not found'});
+    const [path,contentType]=asset;
     try{
-      const path=url.pathname==='/'?'/index.html':url.pathname==='/about'?'/about.html':url.pathname;
       const response=await env.ASSETS.fetch(new Request(new URL(path,url.origin)));
       if(response.status!==200)return json(404,{error:'Not found'});
       return new Response(response.body,{headers:{...headers,
-        'Content-Type':response.headers.get('Content-Type')??'application/octet-stream'}});
+        'Content-Type':contentType}});
     }catch{return json(503,{error:'Assets unavailable'});}
   };
 }
