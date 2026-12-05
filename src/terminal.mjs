@@ -20,16 +20,22 @@ const assets=new Map([
   ['/terminal.js',['terminal.js','text/javascript; charset=utf-8']]
 ]);
 export function terminalHandler({database='data/market.sqlite',clock=Date.now,originHost='127.0.0.1:4173',accessStore=null,env={},postgres=null,demo=false,walletFetch=fetch,policy=Object.freeze({beta:true,commercialEnabled:false,exportRights:false})}={}){
+  const declaredOrigin=env.AM_TERMINAL_HTTPS_ORIGIN;
+  const secure=declaredOrigin!==undefined;
+  if(secure&&!/^https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(declaredOrigin))
+    throw Error('Invalid terminal HTTPS origin');
+  if(secure&&new URL(declaredOrigin).origin!==declaredOrigin)throw Error('Noncanonical terminal HTTPS origin');
+  const origin=secure?declaredOrigin:'http://'+originHost;
   const allow=limiter({limit:60,clock}),allowSignIn=limiter({limit:8,clock});
   const allowWallet=limiter({limit:2,clock});
   return async (req,res)=>{
-    const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'self'; img-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"};
+    const headers={'Cache-Control':'no-store',...(secure?{'Strict-Transport-Security':'max-age=31536000'}:{}),'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'self'; img-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"};
     function send(status,type,body,extra={}){res.writeHead(status,{...headers,'Content-Type':type,...extra});res.end(body);}
     const json=(status,body,extra)=>send(status,'application/json; charset=utf-8',JSON.stringify(body),extra);
     if(typeof req.url!=='string'||req.url.length>512||!req.url.startsWith('/')||req.url.startsWith('//'))return json(400,{error:'invalid path'});
     try{
       const url=new URL(req.url,'http://localhost');
-      if(req.headers?.host&&req.headers.host!==originHost)return json(403,{error:'host rejected'});
+      if(req.headers?.host!==originHost&&(secure||req.headers?.host))return json(403,{error:'host rejected'});
       const key=req.socket?.remoteAddress??'local';
       if(url.pathname.startsWith('/api/')&&(!allow(key)||url.pathname==='/api/account/sign-in'&&!allowSignIn(key)))return json(429,{error:'request limit reached'},{'Retry-After':'60'});
       const privateResearch=!demo&&env.AM_PRIVATE_RESEARCH_AUTHORIZED==='yes'&&env.AM_OBSERVED_DATA_AUTHORIZED==='yes';
@@ -37,7 +43,7 @@ export function terminalHandler({database='data/market.sqlite',clock=Date.now,or
       if(url.pathname==='/api/wallet-holdings'){
         if(!walletRead)return json(404,{state:'unavailable'});
         if(req.method!=='POST')return json(405,{error:'method not allowed'});
-        if(url.search||req.headers.origin!=='http://'+originHost||req.headers['content-type']!=='application/json'||
+        if(url.search||req.headers.origin!==origin||req.headers['content-type']!=='application/json'||
            !operatorAuthorized(req.headers.authorization,env.AM_RESEARCH_TOKEN))return json(403,{state:'unavailable'});
         if(!allowWallet('private-wallet-rpc'))return json(429,{state:'unavailable'},{'Retry-After':'60'});
         const rights=retention(env,'research',clock());
@@ -55,9 +61,9 @@ export function terminalHandler({database='data/market.sqlite',clock=Date.now,or
         return json(holdings.state==='rpc-agreement'?200:503,holdings,
           {'Research-Valid-Until':new Date(Math.min(current.expiresAt,clock()+60000)).toISOString()});
       }
-      if(['/api/account','/api/account/sign-in','/api/account/sign-out'].includes(url.pathname))return await accountRoute(req,url,{store:accessStore,policy,clock,json,privateResearch,walletRead});
+      if(['/api/account','/api/account/sign-in','/api/account/sign-out'].includes(url.pathname))return await accountRoute(req,url,{store:accessStore,policy,clock,json,privateResearch,walletRead,origin,originHost,secure});
       if(req.method!=='GET')return json(405,{error:'method not allowed'});
-      const allowed=()=>operatorAuthorized(req.headers?.authorization,env.AM_RESEARCH_TOKEN)||!!accountContext(accessStore,req,clock());
+      const allowed=()=>operatorAuthorized(req.headers?.authorization,env.AM_RESEARCH_TOKEN)||!!accountContext(accessStore,req,clock(),secure);
       let deadline;
       const load=async opts=>{
         const rights=retention(env,'research',clock());
@@ -71,7 +77,7 @@ export function terminalHandler({database='data/market.sqlite',clock=Date.now,or
       if(url.pathname==='/api/historical-evidence'){
         if(!privateResearch)return json(503,{state:'unavailable'});
         if(!allowed())return json(403,{error:'Private research access required'});
-        if(!entitlement(accountContext(accessStore,req,clock()),'replay',policy))return json(403,{error:'research unavailable for this plan'});
+        if(!entitlement(accountContext(accessStore,req,clock(),secure),'replay',policy))return json(403,{error:'research unavailable for this plan'});
         const pool=url.searchParams.get('pool'),rawCutoff=url.searchParams.get('cutoff'),cutoff=Number(rawCutoff);
         if(!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(pool??'')||[...url.searchParams].length!==2||!/^\d{1,13}$/.test(rawCutoff??'')||!Number.isSafeInteger(cutoff)||cutoff<0||cutoff>clock())return json(400,{error:'invalid scope'});
         const {historical}=await load({pool,asOf:new Date(cutoff).toISOString(),includeEvidence:true});
@@ -79,7 +85,7 @@ export function terminalHandler({database='data/market.sqlite',clock=Date.now,or
       }
       if(['/api/atlas','/api/autopsy','/api/studio','/api/intelligence','/api/derivatives'].includes(url.pathname)){
         let params;try{params=researchParams(url,{now:clock(),demo});}catch{return json(400,{error:'invalid research query'});}
-        if((!demo||url.pathname!=='/api/atlas'||url.searchParams.has('asOf'))&&!entitlement(accountContext(accessStore,req,clock()),'replay',policy))return json(403,{error:'research unavailable for this plan'});
+        if((!demo||url.pathname!=='/api/atlas'||url.searchParams.has('asOf'))&&!entitlement(accountContext(accessStore,req,clock(),secure),'replay',policy))return json(403,{error:'research unavailable for this plan'});
         if(!demo&&(!privateResearch||!postgres&&!existsSync(database)))return json(503,{state:'no-dataset',error:'No authorized market database is available.'});
         if(!demo&&url.pathname==='/api/derivatives'&&(env.AM_COMPETITION!=='solana-competition'||env.AM_DERIVATIVES_RESEARCH_AUTHORIZED!=='yes'))return json(503,{state:'unavailable'});
         if(!demo&&!allowed())return json(403,{error:'Private research access required'});

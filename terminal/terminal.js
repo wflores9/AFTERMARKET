@@ -355,9 +355,11 @@ function renderDislocation(out,report){
 
 // Wallet Standard discovery only. Signing features are never invoked.
 const standardWallets=new Map();
-let walletCurrent=null,walletVersion=0,walletUnsubscribe=null;
+let walletCurrent=null,walletVersion=0,walletUnsubscribe=null,walletRequest=null;
 function clearWalletHoldings(){
   walletVersion++;
+  walletRequest?.abort();
+  walletRequest=null;
   expireView('wallet');
   $('wallet-holdings').replaceChildren();
 }
@@ -432,8 +434,11 @@ $('wallet-read').addEventListener('click',async()=>{
     $('wallet-status').textContent='Unlock private research before requesting holdings.';
     return;
   }
+  const request=new AbortController();
+  walletRequest=request;
   try{
     const response=await fetch('/api/wallet-holdings',{method:'POST',redirect:'error',cache:'no-store',
+      signal:request.signal,credentials:'same-origin',
       headers:{'Content-Type':'application/json',Authorization:'Bearer '+researchToken},body:JSON.stringify({address})});
     const data=await response.json();
     if(pending!==walletVersion)return;
@@ -450,4 +455,5 @@ $('wallet-read').addEventListener('click',async()=>{
       target.replaceChildren();$('wallet-status').textContent='Wallet evidence expired. Read holdings again for a fresh receipt.';
     });
   }catch{if(pending===walletVersion)$('wallet-status').textContent='Wallet evidence unavailable.';}
+  finally{if(walletRequest===request)walletRequest=null;}
 });

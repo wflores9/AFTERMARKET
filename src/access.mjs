@@ -68,14 +68,16 @@ export class AccessStore{
       this.db.prepare('UPDATE invites SET used=? WHERE account=? AND used IS NULL').run(now,id);this.event(id,'disabled',now);});
   }
 }
-export function cookieToken(header){
+export function cookieToken(header,secure=false){
+  const prefix=secure?'__Host-am_session=':'am_session=';
   if(typeof header!=='string'||header.length>4096)return null;
-  const matches=header.split(';').map(x=>x.trim()).filter(x=>x.startsWith('am_session='));
+  const matches=header.split(';').map(x=>x.trim()).filter(x=>x.startsWith(prefix));
   if(matches.length!==1)return null;
-  const value=matches[0].slice(11);return TOKEN.test(value)?value:null;
+  const value=matches[0].slice(prefix.length);return TOKEN.test(value)?value:null;
 }
-export function sessionCookie(token){
+export function sessionCookie(token,secure=false){
   if(token!==null&&!TOKEN.test(token))throw Error('invalid session');
-  // Local HTTP preview only. Production requires TLS and __Host- cookie.
-  return 'am_session='+(token??'')+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+(token===null?0:86400);
+  const name=secure?'__Host-am_session':'am_session';
+  return name+'='+(token??'')+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+
+    (token===null?0:86400)+(secure?'; Secure':'');
 }
