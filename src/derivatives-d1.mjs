@@ -23,10 +23,16 @@ export async function writeD1Receipts(db,rows){
 export async function readD1Receipts(db,options,policy){
   if(policy.scope!==DERIVATIVES_SCOPE)throw Error('D1 research scope mismatch');
   const oldest=Math.max(policy.oldest,Date.parse(options.asOf)-7*86400000);
-  const result=await db.prepare(`SELECT payload FROM native_receipt
-    WHERE observed>=?1 AND observed<=?2 AND known<=?3 AND (?4 IS NULL OR market=?4)
-    ORDER BY observed,market,record LIMIT ?5`).bind(new Date(oldest).toISOString(),
-    options.asOf,options.knowledgeAsOf,options.market??null,cap+1).all();
+  const market=options.market??null;
+  const limit=cap+1;
+  const lower=new Date(oldest).toISOString();
+  const result=market===null?
+    await db.prepare(`SELECT payload FROM native_receipt
+      WHERE observed>=?1 AND observed<=?2 AND known<=?3
+      ORDER BY observed,market,record LIMIT ?4`).bind(lower,options.asOf,options.knowledgeAsOf,limit).all():
+    await db.prepare(`SELECT payload FROM native_receipt
+      WHERE market=?1 AND observed>=?2 AND observed<=?3 AND known<=?4
+      ORDER BY observed,record LIMIT ?5`).bind(market,lower,options.asOf,options.knowledgeAsOf,limit).all();
   if(!result.success||result.results.length>cap)throw Error('D1 research limit');
   return visibleEvidence(result.results.map(row=>JSON.parse(row.payload)),{...options,oldest});
 }

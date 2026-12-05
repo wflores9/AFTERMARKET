@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS native_receipt (
   PRIMARY KEY (market,record)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS native_receipt_cutoff ON native_receipt(observed,known);
+CREATE INDEX IF NOT EXISTS native_receipt_market_cutoff ON native_receipt(market,observed,known);
 CREATE TABLE IF NOT EXISTS native_budget (
   id INTEGER PRIMARY KEY CHECK (id=1),
   reserved INTEGER NOT NULL,

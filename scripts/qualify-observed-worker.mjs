@@ -90,6 +90,8 @@ try{
   const original=await readD1Receipts(db,options,policy);
   assert.deepEqual(original.map(r=>r.receiptDigest).sort(),exact);
   assert.deepEqual(original.map(r=>r.knownAt).sort(),receipts.map(r=>r.knownAt).sort());
+  const solOnly=await readD1Receipts(db,{...options,market:'0'},policy);
+  assert.deepEqual(solOnly,original.filter(row=>row.asset==='SOL'));
   assert.deepEqual(derivativeReport(original,options,{staleMs:policy.staleMs}),expected);
   assert.ok(derivativeReport(original,options,{staleMs:0}).markets.every(row=>row.state==='stale'));
   assert.ok(expected.dislocation.markets.every(m=>m.views.depth.metrics.lastFillNotional.value!==null&&
