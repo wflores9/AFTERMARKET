@@ -469,3 +469,9 @@ footer{display:flex;justify-content:space-between;align-items:center;gap:var(--s
 :root[data-theme=dark] button.ghost{background:var(--raised);color:var(--ink)}
 :root[data-theme=dark]{background:var(--surface)}
 :root[data-theme=dark] .dislocation-evidence{background:var(--raised);color:var(--ink)}
+:root[data-theme=dark] body.terminal-page{color:#e6eee8}
+:root[data-theme=dark] .chart-legend{background:var(--raised);color:var(--slate)}
+/* Apply dark text directly to pre-existing research nodes when switching themes. */
+:root[data-theme=dark] main :where(p,td,strong,span,small,code,li,dt,dd){color:var(--ink)}
+:root[data-theme=dark] main :is(.eyebrow,.cell-meta,.chart-readout){color:var(--slate)}
+:root[data-theme=dark] main :is(.demo-label,.legend .unknown){color:var(--oxide)}
