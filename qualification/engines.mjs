@@ -32,7 +32,7 @@ export function ohlcvFixture(){
 // In-page audit: names, labels, landmarks, ids, headings and text contrast.
 function audit(){
   const issues=[];
-  const visible=n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none';};
+  const visible=n=>{const closed=n.closest('details:not([open])');if(closed&&!closed.querySelector('summary')?.contains(n))return false;const r=n.getBoundingClientRect(),s=getComputedStyle(n);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none';};
   const name=n=>(n.getAttribute('aria-label')||n.labels?.[0]?.textContent||n.getAttribute('aria-labelledby')&&document.getElementById(n.getAttribute('aria-labelledby'))?.textContent||n.getAttribute('title')||n.textContent||n.getAttribute('alt')||'').trim();
   if(!document.documentElement.lang)issues.push('missing html lang');
   for(const n of document.querySelectorAll('input,select,textarea'))if(visible(n)&&!name(n))issues.push('unlabelled control #'+n.id);

@@ -467,3 +467,5 @@ footer{display:flex;justify-content:space-between;align-items:center;gap:var(--s
 :root[data-theme=dark] .dislocation-tabs button:not([aria-pressed=true]){background:var(--sunken)}
 :root[data-theme=dark] .dislocation-tabs button:hover{background:var(--hover)}
 :root[data-theme=dark] button.ghost{background:var(--raised);color:var(--ink)}
+:root[data-theme=dark]{background:var(--surface)}
+:root[data-theme=dark] .dislocation-evidence{background:var(--raised);color:var(--ink)}
