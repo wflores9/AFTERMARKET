@@ -28,3 +28,6 @@ System sans for interfaces, Georgia for editorial headlines, monospace for metho
 
 ## Product architecture
 Market Atlas / Time Machine / Evidence Desk / Asset Dossier / Market Autopsy / Research Studio / Liquidity Lab. Navigation uses stable section links; product overview at /about, research terminal at /. Membership remains free beta. Plan prices are proposed, not active offers. Commercial website is a preview, not a published website. All activation gates from RC 01 remain intact.
+
+## RC 06-M product design system
+Founder-approved December 5, 2026. The identity above is unchanged. Interface architecture, data visualization and product presentation now follow the permanent [product design specification](design-system.md) (AGENTS.md §13), which applies these tokens platform-wide and adds the derived surface, rule and sequential evidence scales.
