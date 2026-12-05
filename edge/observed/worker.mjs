@@ -32,7 +32,7 @@ export function observedWorker({checkOwner=ownerAccess()}={}){
     }
     if(!assets.has(url.pathname))return json(404,{error:'Not found'});
     try{
-      const path=url.pathname==='/about'?'/about.html':url.pathname;
+      const path=url.pathname==='/'?'/index.html':url.pathname==='/about'?'/about.html':url.pathname;
       const response=await env.ASSETS.fetch(new Request(new URL(path,url.origin)));
       if(response.status!==200)return json(404,{error:'Not found'});
       return new Response(response.body,{headers:{...headers,
