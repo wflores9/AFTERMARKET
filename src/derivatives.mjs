@@ -7,12 +7,13 @@ export const identifier=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9_
 const digits=/^(?:0|-?[1-9]\d{0,29})$/;
 export const atomic=(value,scale,unit)=>({value,scale,unit});
 const contracts={
-  funding:['quote/base',true],markTwap:['quote/base'],indexTwap:['quote/base'],
+  funding:['quote/base',true],lastFill:['quote/base'],markTwap:['quote/base'],indexTwap:['quote/base'],
   mark:['USD/base'],spot:['USD/base'],openInterest:['base'],liquidation:['USD'],
   bidDepth:['USD'],askDepth:['USD'],volume:['USD'],buyYes:['USD/contract'],sellYes:['USD/contract'],
   buyNo:['USD/contract'],sellNo:['USD/contract']
 };
 const configuredMetrics={
+  'velocity-onchain':new Set(['funding','openInterest','lastFill']),
   'jupiter-spot':new Set(['spot']),
   drift:new Set(['funding','markTwap','indexTwap']),
   'jupiter-prediction':new Set(['buyYes','sellYes','buyNo','sellNo'])
@@ -24,18 +25,18 @@ export function qualifiedDerivativeMetric(row,key){
   return row.metrics[key]&&(row.source==='synthetic'||restingDepth||configuredMetrics[row.source]?.has(key));
 }
 
-const perp=new Set(['funding','markTwap','indexTwap','mark','spot','openInterest','liquidation','bidDepth','askDepth','volume']);
+const perp=new Set(['lastFill','funding','markTwap','indexTwap','mark','spot','openInterest','liquidation','bidDepth','askDepth','volume']);
 const text=(value,max)=>typeof value==='string'&&value.length>0&&value.length<=max&&!/[\x00-\x1f\x7f]/.test(value);
 const date=value=>typeof value==='string'&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString()===value;
 export function evidence(input){
-  const {scope,source,kind,market,asset,record,observedAt,knownAt,reference,finality,slot,metrics,outcome,depthBandBps}=input;
-  if(scope!==DERIVATIVES_SCOPE||!['drift','jupiter-prediction','jupiter-spot','synthetic'].includes(source)||
-    !['perpetual','prediction'].includes(kind)||['drift','jupiter-spot'].includes(source)&&kind!=='perpetual'||
+  const {scope,source,kind,market,asset,record,observedAt,knownAt,reference,finality,slot,metrics,outcome,depthBandBps,fundingAt}=input;
+  if(scope!==DERIVATIVES_SCOPE||!['drift','jupiter-prediction','jupiter-spot','velocity-onchain','synthetic'].includes(source)||
+    !['perpetual','prediction'].includes(kind)||['drift','jupiter-spot','velocity-onchain'].includes(source)&&kind!=='perpetual'||
     source==='jupiter-prediction'&&kind!=='prediction'||
     !identifier(market)||!identifier(asset)||!text(record,180)||!text(reference,256)||
     !date(observedAt)||!date(knownAt)||observedAt>knownAt||
     !['unverified','finalized','not-applicable'].includes(finality)||
-    source!=='synthetic'&&finality!=='unverified'||
+    source!=='synthetic'&&finality!==(source==='velocity-onchain'?'finalized':'unverified')||
     slot!==null&&(!Number.isSafeInteger(slot)||slot<1)||!metrics||Array.isArray(metrics)||typeof metrics!=='object')throw Error('Invalid derivative evidence');
   const normalized={};
   for(const [key,m] of Object.entries(metrics)){
@@ -45,6 +46,16 @@ export function evidence(input){
       m.unit==='USD/contract'&&BigInt(m.value)>10n**BigInt(m.scale))throw Error('Invalid derivative measure');
     normalized[key]=atomic(m.value,m.scale,m.unit);
   }
+  if(source==='velocity-onchain'){
+    if(!['0','1','2'].includes(market)||asset!==['SOL','BTC','ETH'][Number(market)]||
+      slot===null||record!=='helius:'+slot||
+      !/^[1-9A-HJ-NP-Za-km-z]{32,44}:[a-f0-9]{64}:[1-9]\d{0,19}$/.test(reference)||
+      !date(fundingAt)||fundingAt>observedAt||outcome!==null||depthBandBps!==null||
+      normalized.funding?.scale!==9||normalized.openInterest?.scale!==9||
+      Object.keys(normalized).some(key=>!configuredMetrics[source].has(key))||
+      (normalized.lastFill&&(normalized.lastFill.scale!==6||normalized.lastFill.value==='0')))
+      throw Error('Invalid Velocity native evidence');
+  }else if(fundingAt!==undefined)throw Error('Unexpected funding timestamp');
   if(source==='jupiter-spot'&&(market!=='0'||asset!=='SOL'||slot===null||record!=='spot:'+slot||
     reference!==NATIVE_SOL_MINT+':'+slot||Object.keys(normalized).length!==1||!normalized.spot||
     normalized.spot.scale!==9||normalized.spot.value==='0'||outcome!==null||depthBandBps!==null))
@@ -57,7 +68,7 @@ export function evidence(input){
       outcome.resolvedAt>observedAt||outcome.reference!==null&&!identifier(outcome.reference))throw Error('Invalid resolution evidence');
     result={result:outcome.result,resolvedAt:outcome.resolvedAt,reference:outcome.reference,state:'unverified'};
   }
-  const row={version:VERSION,scope,source,kind,market,asset,record,observedAt,knownAt,reference,finality,slot,metrics:normalized,outcome:result,depthBandBps};
+  const row={version:VERSION,scope,source,kind,market,asset,record,observedAt,knownAt,reference,finality,slot,metrics:normalized,outcome:result,depthBandBps,...(source==='velocity-onchain'?{fundingAt}:{})};
   // A replay may have a later receipt. Preserve the original recorded knowledge time.
   const {knownAt:receipt,...fact}=row;
   return {...row,digest:fingerprint(fact),receiptDigest:fingerprint(row)};

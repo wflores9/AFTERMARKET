@@ -248,7 +248,8 @@ researchForm('derivative-form','derivative-result','/api/derivatives',()=>{
  const query={};
  const market=$('derivative-market').value.trim(),known=$('derivative-knowledge').value,asOf=$('derivative-asof').value;
  if(asOf)query.asOf=new Date(asOf+'Z').toISOString();
- if(market)query.market=market;
+ const nativeMarket=['SOL-PERP','BTC-PERP','ETH-PERP'].indexOf(market.toUpperCase());
+ if(market)query.market=nativeMarket<0?market:String(nativeMarket);
  if(known)query.knowledgeAsOf=new Date(known+'Z').toISOString();
  return query;
 },(out,data)=>{
@@ -256,7 +257,7 @@ researchForm('derivative-form','derivative-result','/api/derivatives',()=>{
  modeLabel(out,data);
  renderDislocation(out,data.dislocation);
  for(const market of data.markets){
-  out.append(el('h3',market.market+' · '+market.kind),
+  out.append(el('h3',(market.source==='velocity-onchain'?market.asset+'-PERP':market.market)+' · '+market.kind),
    el('p',market.source+' · '+market.state+' · '+market.observedAt+' · Known '+market.knownAt));
  }
 });
@@ -265,7 +266,8 @@ const measureLabels={
  latest:'Latest reading',change:'Change from prior record',persistence:'Same-sign sample span',
  sampleNotional:'Finalized sample notional',largestHourShare:'Largest UTC hour share',
  quoteChange:'YES buy quote change',depthChange:'Depth change',openInterestChange:'Open interest change',
- historicalExtreme:'Largest sampled absolute basis'
+ historicalExtreme:'Largest sampled absolute basis',protocolFunding:'Last protocol funding',
+ openInterest:'Open interest',lastFill:'Last fill (account field)',lastFillNotional:'Open interest at last-fill price'
 };
 
 function observationChart(points,label){
@@ -308,7 +310,7 @@ function renderDislocation(out,report){
    if(!row)continue;
    const metrics=Object.entries(row.metrics).map(([name,m])=>name+' '+m.value+' × 10^−'+m.scale+' '+m.unit);
    details.append(el('p',row.source+' / '+row.market+' · '+row.finality+' · observed '+row.observedAt+
-     ' · known '+row.knownAt+' · '+row.reference+' · '+metrics.join(', ')),el('code',id,'fingerprint'));
+     ' · known '+row.knownAt+(row.source==='velocity-onchain'?' · finalized context slot '+row.slot:'')+' · '+row.reference+' · '+metrics.join(', ')),el('code',id,'fingerprint'));
   }
   return details;
  }
@@ -321,7 +323,7 @@ function renderDislocation(out,report){
   if(!markets.length)panel.append(el('p','Unavailable for these cutoffs and market scope.'));
   for(const market of markets){
    const view=market.views[key], card=el('article',undefined,'dislocation-market');
-   card.append(el('h4',market.market+' / '+market.source));
+   card.append(el('h4',(market.source==='velocity-onchain'?market.asset+'-PERP':market.market)+' / '+market.source));
    if(view.note)card.append(el('p',view.note));
    if(view.excluded?.length)card.append(el('p',view.excluded.length+' receipts share ambiguous observation timestamps and were excluded.'));
    const rows=Object.entries(view.metrics).map(([key,m])=>[measureLabels[key]??key,m.value??'—',m.unit??'—',

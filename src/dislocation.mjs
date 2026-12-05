@@ -28,12 +28,12 @@ function decimal(n,d=1n,places=8){
   return (negative&&rounded?'-':'')+whole+(fraction?'.'+fraction:'');
 }
 const missing=reason=>({state:'unavailable',value:null,reason,sources:[]});
-function calculation(n,d,unit,rows,asOf,staleMs,contemporaneous){
+function calculation(n,d,unit,rows,asOf,staleMs,contemporaneous,places){
   if(!d)return missing('A positive reference is required.');
   const anchor=rows.at(-1);
   return {state:(contemporaneous?rows.some(r=>asOf-time(r)>staleMs):asOf-time(anchor)>staleMs)?'stale':'calculated',
     verification:rows.every(r=>r.finality==='finalized')?'observed':'unverified',
-    value:decimal(n,d),unit,at:anchor.observedAt,sources:[...new Set(rows.map(id))]};
+    value:decimal(n,d,places),unit,at:anchor.observedAt,sources:[...new Set(rows.map(id))]};
 }
 function unique(rows){
   const events=new Map();
@@ -67,9 +67,9 @@ export function dislocationReport(rows,{asOf,knowledgeAsOf,market=null},{demo,st
     groups.get(key).push(row);
   }
   const evidence=new Map();
-  const calc=(n,d,unit,inputs,contemporaneous=false)=>{
+  const calc=(n,d,unit,inputs,contemporaneous=false,places)=>{
     for(const row of inputs)evidence.set(id(row),row);
-    return calculation(n,d,unit,inputs,end,staleMs,contemporaneous);
+    return calculation(n,d,unit,inputs,end,staleMs,contemporaneous,places);
   };
   const ambiguity=series=>series.flatMap(r=>r.ambiguous??[]).map(r=>{evidence.set(id(r),r);return id(r);});
   const latestPair=series=>{
@@ -122,6 +122,14 @@ export function dislocationReport(rows,{asOf,knowledgeAsOf,market=null},{demo,st
       views.funding={series:fundingSeries,excluded:ambiguity(funds),metrics:{latest:latest&&!latest.ambiguous?fundingSeries.at(-1):baseline,
         change:fundingChange,persistence:run.length?calc(BigInt(time(latest)-time(run[0])),1000n,'seconds',run):baseline},
         note:direction+' funding direction · '+run.length+' consecutive same-sign samples'};
+      if(source==='velocity-onchain'){
+        const row=history.at(-1);
+        const fundingAmount=calc(rate(row),SCALE,'quote / base',[row],false,9);
+        fundingAmount.at=row.fundingAt;
+        if(end-Date.parse(row.fundingAt)>Math.min(staleMs,2*HOUR))fundingAmount.state='stale';
+        views.funding.metrics.protocolFunding=fundingAmount;
+        views.funding.note='Finalized Helius account read. Normalized funding requires an aligned oracle observation.';
+      }
       const marks=peerSeries.get(channel(first));
       const aligned=[];
       for(const mark of marks.filter(r=>!r.ambiguous)){
@@ -167,6 +175,21 @@ export function dislocationReport(rows,{asOf,knowledgeAsOf,market=null},{demo,st
         metrics:{depthChange:depthPair&&depthPair[0].depthBandBps===depthPair[1].depthBandBps&&amount(depthPair[0])>0n?
           calc((amount(depthPair[1])-amount(depthPair[0]))*100n,amount(depthPair[0]),'%',depthPair):baseline,
           openInterestChange:oi?calc(raw(oi[1].metrics.openInterest)-raw(oi[0].metrics.openInterest),SCALE,'base',oi):baseline}};
+      if(source==='velocity-onchain'){
+        const row=history.at(-1);
+        const interest=raw(row.metrics.openInterest);
+        views.depth.metrics.openInterest=calc(interest,SCALE,asset,[row],false,9);
+        views.depth.series=oiSeries.filter(sample=>!sample.ambiguous).map(sample=>
+          calc(raw(sample.metrics.openInterest),SCALE,asset,[sample],false,9));
+        if(oi)views.depth.metrics.openInterestChange=calc(
+          raw(oi[1].metrics.openInterest)-raw(oi[0].metrics.openInterest),SCALE,asset,oi,false,9);
+        if(supports(row,'lastFill')){
+          const price=raw(row.metrics.lastFill);
+          views.depth.metrics.lastFill=calc(price,SCALE,'quote / '+asset,[row],false,6);
+          views.depth.metrics.lastFillNotional=calc(price*interest,SCALE*SCALE,'quote units', [row],false,15);
+        }
+        views.depth.note='Last fill is the account field at the observed slot. Fill time and resting depth are unavailable.';
+      }
       const abs=n=>n<0n?-n:n;
       const extreme=aligned.reduce((max,p)=>!max||abs(p.n)*max.d>abs(max.n)*p.d?p:max,null);
       views.stress={series:[],metrics:{historicalExtreme:extreme?calc(extreme.n*10000n,extreme.d,'bps',[extreme.spot,extreme.mark]):baseline},

@@ -3,7 +3,7 @@ import {assertSqliteScope} from './sqlite-research.mjs';
 
 export const derivativeTable=`CREATE TABLE IF NOT EXISTS derivative_evidence (
  scope TEXT NOT NULL CHECK (scope='solana-competition'),
- source TEXT NOT NULL CHECK (source IN ('drift','jupiter-prediction','jupiter-spot')),
+ source TEXT NOT NULL CHECK (source IN ('drift','jupiter-prediction','jupiter-spot','velocity-onchain')),
  market TEXT NOT NULL, record TEXT NOT NULL, observed TEXT NOT NULL,
  known TEXT NOT NULL CHECK (known>=observed), digest TEXT NOT NULL CHECK (length(digest)=64),
  payload TEXT NOT NULL CHECK (length(payload)<=8192 AND json_valid(payload)
@@ -18,10 +18,10 @@ CREATE INDEX IF NOT EXISTS derivative_cutoff ON derivative_evidence(observed,kno
 
 export function ensureDerivativeTable(db){
   const schema=db.prepare("SELECT sql FROM sqlite_schema WHERE name='derivative_evidence' AND type='table'").get();
-  if(schema&&!schema.sql.includes("'jupiter-spot'")){
-    db.exec('DROP INDEX IF EXISTS derivative_cutoff; ALTER TABLE derivative_evidence RENAME TO derivative_evidence_before_spot');
+  if(schema&&!schema.sql.includes("'velocity-onchain'")){
+    db.exec('DROP INDEX IF EXISTS derivative_cutoff; ALTER TABLE derivative_evidence RENAME TO derivative_evidence_before_native');
     db.exec(derivativeTable);
-    db.exec('INSERT INTO derivative_evidence SELECT * FROM derivative_evidence_before_spot; DROP TABLE derivative_evidence_before_spot');
+    db.exec('INSERT INTO derivative_evidence SELECT * FROM derivative_evidence_before_native; DROP TABLE derivative_evidence_before_native');
   }else db.exec(derivativeTable);
 }
 
@@ -55,7 +55,7 @@ export function readSqliteDerivatives(db,options,policy){
 }
 
 export function reserveDerivative(store,source,now){
-  // Shared durable one-request budget per provider per minute, including failures.
+  // Shared durable bounded reservation budget per provider, including failures.
   store.tx(()=>{
     const db=store.db;
     assertSqliteScope(db,DERIVATIVES_SCOPE);
@@ -63,13 +63,13 @@ export function reserveDerivative(store,source,now){
     const cooldown=db.prepare('SELECT value FROM state WHERE key=?').get('derivatives-cooldown:'+source);
     if(cooldown&&(!Number.isSafeInteger(Number(cooldown.value))||now<Number(cooldown.value)))throw Error('Derivative provider cooldown');
     const prior=db.prepare('SELECT value FROM state WHERE key=?').get(key);
-    if(prior&&(!Number.isFinite(Number(prior.value))||now-Number(prior.value)<60000))throw Error('Derivative provider budget exhausted');
+    if(prior&&(!Number.isFinite(Number(prior.value))||now-Number(prior.value)<(source==='velocity-onchain'?1800000:60000)))throw Error('Derivative provider budget exhausted');
     db.prepare('INSERT INTO state VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key,String(now));
   });
 }
 
 export function recordDerivativeCooldown(store,source,now,delay){
-  if(!['drift','jupiter-prediction','jupiter-spot'].includes(source)||!Number.isSafeInteger(now)||
+  if(!['drift','jupiter-prediction','jupiter-spot','velocity-onchain'].includes(source)||!Number.isSafeInteger(now)||
      !Number.isSafeInteger(delay)||delay<60000||delay>86400000)throw Error('Invalid derivative cooldown');
   assertSqliteScope(store.db,DERIVATIVES_SCOPE);
   store.db.prepare(`INSERT INTO state VALUES (?,?) ON CONFLICT(key) DO UPDATE

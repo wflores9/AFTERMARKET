@@ -45,7 +45,7 @@ export function derivativeReport(rows,options,{demo=false,staleMs=86400000}={}){
     // Current quotes use the latest snapshot. A closed market retains history separately.
     const spots=qualified.filter(r=>r.asset===latest.asset&&r.metrics.spot&&r.observedAt<=latest.observedAt);
     const measurements=latest.kind==='perpetual'?{
-      funding:funding(latest),basis:basis(latest,spots.at(-1)),openInterestChange:openInterestChange(oi.at(-2),oi.at(-1)),
+      funding:funding(latest),basis:basis(latest,spots.at(-1)),openInterestChange:latest.source==='velocity-onchain'?{state:'unavailable',value:null}:openInterestChange(oi.at(-2),oi.at(-1)),
       liquidations:liquidations(history),
       depth:depth(latest,candidates.at(-1))
     }:{impliedYes:implied(latest),lastQuotedYes:implied(history.findLast(r=>r.metrics.buyYes))};
@@ -59,7 +59,7 @@ export function derivativeReport(rows,options,{demo=false,staleMs=86400000}={}){
     }
     markets.push({market:latest.market,source:latest.source,kind:latest.kind,asset:latest.asset,
       state:fresh?origin:'stale',metrics:latest.metrics,observedAt:latest.observedAt,knownAt:latest.knownAt,
-      reference:latest.reference,record:latest.record,slot:latest.slot,finality:latest.finality,
+      reference:latest.reference,...(latest.fundingAt?{fundingAt:latest.fundingAt}:{}),record:latest.record,slot:latest.slot,finality:latest.finality,
       digest:latest.digest,receiptDigest:latest.receiptDigest,outcome:latest.outcome,measurements});
   }
   return {datasetMode:demo?'synthetic-demo':'observed',methodology:'derivatives-research-v1',asOf:options.asOf,

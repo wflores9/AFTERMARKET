@@ -171,10 +171,16 @@ test('derivative upgrade, least privilege, integrity, isolation and verified rec
           reference:'So11111111111111111111111111111111111111112:1',
           metrics:{spot:atomic('98000000000',9,'USD/base')}});
         assert.deepEqual(await writePostgresDerivatives(writer,[spot]),{inserted:1,replayed:0});
-        assert.equal((await loadPostgresResearch(reader,opts,rights)).derivatives.length,2);
+        const native=evidence({...r,source:'velocity-onchain',finality:'finalized',record:'helius:1',fundingAt:at(-2),
+          reference:'FDejXbUrSy6zayBCL5xuk2SXLHZgr8ppfFTLcHbyJorY:'+'a'.repeat(64)+':1',
+          metrics:{funding:atomic('-1',9,'quote/base'),openInterest:atomic('9007199254740993',9,'base')}});
+        assert.deepEqual(await writePostgresDerivatives(writer,[native]),{inserted:1,replayed:0});
+        const loaded=(await loadPostgresResearch(reader,opts,rights)).derivatives;
+        assert.equal(loaded.length,3);
+        assert.deepEqual(loaded.find(row=>row.source==='velocity-onchain'),native);
         const bundle=await createBackup({kind:'postgres',root:backups,key,rights,clock:()=>now,snapshot});
         const restored=await verifyRestore({bundle,key,rights,clock:()=>now});
-        assert.equal(restored.facts.derivatives,2);
+        assert.equal(restored.facts.derivatives,3);
         t.diagnostic('Derivatives PostgreSQL archive SHA-256 '+restored.sha256);
         await appendFile(join(bundle,'market.dump'),'bad');
         await assert.rejects(verifyRestore({bundle,key,rights,clock:()=>now}),/digest/);
