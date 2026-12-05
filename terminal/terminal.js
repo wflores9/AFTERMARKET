@@ -1,8 +1,25 @@
 'use strict';
+const preferences={
+ get(key){try{return localStorage.getItem('aftermarket:'+key);}catch{return null;}},
+ set(key,value){try{localStorage.setItem('aftermarket:'+key,value);}catch{}}
+};
+if(document.body.classList.contains('marketing-page')){
+ const button=document.getElementById('marketing-theme');
+ const update=theme=>{
+  document.documentElement.dataset.theme=theme;
+  button.textContent=theme==='light'?'◐':'☼';
+  button.setAttribute('aria-label',theme==='light'?'Switch to dark mode':'Switch to light mode');
+ };
+ update(preferences.get('theme')==='light'?'light':'dark');
+ button.addEventListener('click',()=>{
+  const theme=document.documentElement.dataset.theme==='light'?'dark':'light';
+  update(theme);preferences.set('theme',theme);
+ });
+}else{
 const $=id=>document.getElementById(id);
 const el=(tag,value,cls)=>{const n=document.createElement(tag);if(value!==undefined)n.textContent=String(value);if(cls)n.className=cls;return n;};
 const percent=n=>typeof n==='number'&&Number.isFinite(n)?n.toLocaleString(undefined,{maximumFractionDigits:1})+'%':'—';
-let result=null,request=0,demo=null,researchToken=null,accessRevision=0;
+let result=null,request=0,demo=null,researchToken=null,researchAvailable=false,accessRevision=0;
 const researchFetch=path=>fetch(path,{redirect:'error',cache:'no-store',
   headers:researchToken?{Authorization:'Bearer '+researchToken}:{}});
 const expirations=new Map();
@@ -45,17 +62,22 @@ $('research-access').addEventListener('submit',event=>{
   researchToken=$('research-token').value;
   $('research-token').value='';
   $('research-lock').hidden=false;
+  $('research-access').hidden=true;
+  $('sign-in').hidden=true;
+  $('account-status').textContent='Private research unlocked';
   load();
 });
 $('research-lock').addEventListener('click',()=>{
   researchToken=null;
   $('research-lock').hidden=true;
   clearPrivateViews();
+  accountStatus();
   load();
 });
 window.addEventListener('pagehide',()=>{
   researchToken=null;
   $('research-lock').hidden=true;
+  $('research-access').hidden=!researchAvailable;
   clearPrivateViews();
 });
 const measureNames={medianRetentionPct:'Liquidity retained',observedActivePct:'Observed activity',activityCoveragePct:'Activity coverage',retentionCoveragePct:'Retention coverage'};
@@ -111,10 +133,12 @@ async function accountStatus(){
   try{const r=await fetch('/api/account');if(!r.ok)throw Error();const a=await r.json();
     $('account-status').textContent=a.ownerAccess?'Owner authenticated · Private research':
       a.signedIn?'Signed in · '+a.plan+' · Free beta':'Guest researcher · Free beta';
-    $('research-access').hidden=!a.privateResearch;
+    researchAvailable=a.privateResearch===true;
+    $('research-access').hidden=!researchAvailable||!!researchToken;
+    if(researchToken)$('account-status').textContent='Private research unlocked';
     $('wallet-research').hidden=a.walletRead!==true;
     if(a.walletRead!==true)clearWalletConnection();
-    $('sign-in').hidden=a.signedIn||a.accountAvailable===false;$('sign-out').hidden=!a.signedIn||a.accountAvailable===false;
+    $('sign-in').hidden=!!researchToken||a.signedIn||a.accountAvailable===false;$('sign-out').hidden=!a.signedIn||a.accountAvailable===false;
   }catch{$('account-status').textContent='Membership service unavailable';}
 }
 $('sign-in').addEventListener('submit',async e=>{
@@ -125,14 +149,21 @@ $('sign-in').addEventListener('submit',async e=>{
 $('sign-out').addEventListener('click',async()=>{try{researchToken=null;$('research-lock').hidden=true;clearPrivateViews();const r=await fetch('/api/account/sign-out',{method:'POST'});if(!r.ok)throw Error();await accountStatus();load();}catch{$('account-status').textContent='Sign-out unavailable';}});
 accountStatus();
 
+function researchState(node,state,title,message){
+ const box=el('div',undefined,'research-state');
+ box.dataset.state=state;
+ box.append(el('strong',title));
+ if(message)box.append(el('p',message));
+ node.replaceChildren(box);
+}
 function researchForm(form,output,path,params,show){
   let seq=0;
   $(form).addEventListener('submit',async e=>{
-    e.preventDefault();expireView(output);const id=++seq,revision=accessRevision,out=$(output);out.textContent='Loading research…';
+    e.preventDefault();expireView(output);const id=++seq,revision=accessRevision,out=$(output);researchState(out,'loading','Loading research…');
     try{
       const q=new URLSearchParams(params());if(!q.has('asOf')&&$('cutoff').value)q.set('asOf',new Date($('cutoff').value+'T23:59:59.999Z').toISOString());
-      const r=await researchFetch(path+'?'+q);const data=await r.json();if(id===seq&&revision===accessRevision){if(r.ok){show(out,data);expireView(output,data.validUntil,()=>{out.textContent='Research retention window expired.';});}else out.textContent=data.error??'Research unavailable';}
-    }catch{if(id===seq&&revision===accessRevision)out.textContent='Research service unavailable';}
+      const r=await researchFetch(path+'?'+q);const data=await r.json();if(id===seq&&revision===accessRevision){if(r.ok){show(out,data);expireView(output,data.validUntil,()=>{researchState(out,'empty','Research retention window expired.');});}else researchState(out,'error',data.error??'Research unavailable');}
+    }catch{if(id===seq&&revision===accessRevision)researchState(out,'error','Research service unavailable');}
   });
 }
 researchForm('autopsy-form','autopsy-result','/api/autopsy',()=>({pool:$('autopsy-pool').value.trim()}),renderAutopsy);
@@ -257,6 +288,7 @@ researchForm('derivative-form','derivative-result','/api/derivatives',()=>{
  out.replaceChildren();
  modeLabel(out,data);
  if(data.datasetMode==='observed')out.append(el('p','OBSERVED SOLANA RESEARCH · Private evidence'));
+ if(data.datasetMode==='observed')renderMarketOverview(out,data.dislocation);
  renderDislocation(out,data.dislocation);
  for(const market of data.markets){
   out.append(el('h3',(market.source==='velocity-onchain'?market.asset+'-PERP':market.market)+' · '+market.kind),
@@ -272,26 +304,81 @@ const measureLabels={
  openInterest:'Open interest',lastFill:'Last fill (account field)',lastFillNotional:'Open interest at last-fill price'
 };
 
+const chartDraws=new WeakMap();
 function observationChart(points,label){
  const figure=el('figure',undefined,'dislocation-chart');
  const canvas=el('canvas');
- canvas.width=760;canvas.height=178;
- const ctx=canvas.getContext('2d');
- const values=points.map(p=>Number(p.value)), times=points.map(p=>Date.parse(p.at));
+ canvas.width=1040;canvas.height=190;
+ const values=points.map(p=>Number(p.value)),times=points.map(p=>Date.parse(p.at));
  const low=Math.min(...values),high=Math.max(...values),start=Math.min(...times),end=Math.max(...times);
- ctx.strokeStyle='#94a5ac';
- ctx.beginPath();ctx.moveTo(34,12);ctx.lineTo(34,147);ctx.lineTo(744,147);ctx.stroke();
- for(const [i,value] of values.entries()){
-  const x=start===end?390:42+690*(times[i]-start)/(end-start);
-  const y=low===high?80:137-116*(value-low)/(high-low);
-  ctx.beginPath();ctx.arc(x,y,4.5,0,Math.PI*2);
-  ctx.fillStyle=points[i].state==='stale'?'#69757c':'#117865';ctx.fill();
+ const plot=values.map((value,i)=>[
+  start===end?520:68+924*(times[i]-start)/(end-start),
+  low===high?96:150-116*(value-low)/(high-low)
+ ]);
+ const readout=el('output',undefined,'chart-reading');
+ const control=el('label','Inspect sample','chart-sample-control');
+ const cursor=el('input');
+ cursor.type='range';cursor.min='0';cursor.max=String(points.length-1);cursor.value=cursor.max;
+ control.append(cursor);
+ function draw(){
+  const ctx=canvas.getContext('2d'),colors=getComputedStyle(document.documentElement);
+  const accent=colors.getPropertyValue('--accent'),grid=colors.getPropertyValue('--line');
+  const current=Number(cursor.value),point=points[current];
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.strokeStyle=grid;ctx.setLineDash([4,5]);ctx.lineWidth=1;
+  for(const y of [34,72,111,150]){ctx.beginPath();ctx.moveTo(42,y);ctx.lineTo(1000,y);ctx.stroke();}
+  ctx.setLineDash([]);
+  ctx.fillStyle=colors.getPropertyValue('--muted');ctx.font='12px monospace';
+  ctx.fillText(points[values.indexOf(high)].value,48,18);
+  ctx.fillText(points[0].at.slice(11,16)+' UTC',68,179);
+  if(start!==end)ctx.fillText(points.at(-1).at.slice(11,16)+' UTC',923,179);
+  if(plot.length>1){
+   ctx.strokeStyle=accent;ctx.lineWidth=2;ctx.beginPath();
+   plot.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.stroke();
+  }
+  const [selectedX]=plot[current];
+  ctx.strokeStyle=grid;ctx.beginPath();ctx.moveTo(selectedX,24);ctx.lineTo(selectedX,164);ctx.stroke();
+  plot.forEach(([x,y],i)=>{
+   ctx.beginPath();ctx.arc(x,y,i===current?6:4,0,2*Math.PI);
+   ctx.fillStyle=points[i].state==='stale'?colors.getPropertyValue('--muted'):accent;ctx.fill();
+  });
+  readout.textContent=point.value+' '+point.unit+' · '+point.at.replace('T',' ').replace('.000Z',' UTC');
+  cursor.setAttribute('aria-valuetext',readout.textContent);
  }
+ chartDraws.set(canvas,draw);
+ cursor.addEventListener('input',draw);
+ canvas.addEventListener('pointermove',event=>{
+  const rect=canvas.getBoundingClientRect();
+  const x=(event.clientX-rect.left)/rect.width*canvas.width;
+  const index=plot.reduce((best,p,i)=>Math.abs(p[0]-x)<Math.abs(plot[best][0]-x)?i:best,0);
+  if(Number(cursor.value)!==index){cursor.value=String(index);draw();}
+ });
  canvas.setAttribute('role','img');
  canvas.setAttribute('aria-label',label+' sampled observations chart. Values available in the table below.');
- figure.append(canvas,el('figcaption',points.length+(points.length===1?' sampled point · ':' sampled points · ')+points[0].unit+
-   ' · range '+low+' to '+high+' · '+points[0].at+' to '+points.at(-1).at));
+ figure.append(canvas,el('figcaption',points.length+' sampled '+(points.length===1?'observation':'observations')+' · '+points[0].unit),readout);
+ if(points.length>1)figure.append(control);
+ draw();
  return figure;
+}
+
+function renderMarketOverview(out,report){
+ const market=report.markets.find(m=>m.source==='velocity-onchain');
+ if(!market)return;
+ const funding=market.views.funding?.metrics.protocolFunding;
+ const depth=market.views.depth;
+ const title=el('div',undefined,'overview-head');
+ title.append(el('h2',market.asset+'-PERP'),el('span','FINALIZED SOLANA OBSERVATIONS','source-pill'));
+ const card=el('section',undefined,'market-overview');
+ card.append(title,metricGrid([
+  ['Protocol funding',funding?.value==null?'Unavailable':funding.value+' '+funding.unit],
+  ['Open interest',depth?.metrics.openInterest?.value==null?'Unavailable':depth.metrics.openInterest.value+' '+market.asset],
+  ['Last fill',depth?.metrics.lastFill?.value==null?'Unavailable':depth.metrics.lastFill.value+' '+depth.metrics.lastFill.unit],
+  ['Observation window',depth?.series.length?depth.series.length+' '+(depth.series.length===1?'snapshot':'snapshots'):'Unavailable']
+ ]));
+ if(depth?.series.length){
+  card.append(el('h3','Open interest history'),observationChart(depth.series,'Open interest'));
+ }
+ out.append(card);
 }
 
 function renderDislocation(out,report){
@@ -320,9 +407,11 @@ function renderDislocation(out,report){
  function show(key){
   for(const [name,button] of buttons)button.setAttribute('aria-pressed',String(name===key));
   const [name,method]=report.methods[key];
-  panel.replaceChildren(el('h3',name),el('p',method));
+  const methodology=el('details',undefined,'dislocation-evidence');
+  methodology.append(el('summary','Methodology'),el('p',method));
+  panel.replaceChildren(el('h3',name),methodology);
   const markets=report.markets.filter(m=>m.views[key]);
-  if(!markets.length)panel.append(el('p','Unavailable for these cutoffs and market scope.'));
+  if(!markets.length)researchState(panel,'empty','Unavailable for these cutoffs and market scope.','Choose another cutoff or market.');
   for(const market of markets){
    const view=market.views[key], card=el('article',undefined,'dislocation-market');
    card.append(el('h4',(market.source==='velocity-onchain'?market.asset+'-PERP':market.market)+' / '+market.source));
@@ -461,3 +550,92 @@ $('wallet-read').addEventListener('click',async()=>{
   }catch{if(pending===walletVersion)$('wallet-status').textContent='Wallet evidence unavailable.';}
   finally{if(walletRequest===request)walletRequest=null;}
 });
+
+
+// Workspace navigation and appearance preferences are local to this browser.
+const workspaceLinks=[...document.querySelectorAll('.research-nav a')];
+const sidebar=$('workspace-sidebar'),toggle=$('sidebar-toggle');
+const compact=matchMedia('(max-width: 760px)');
+function setTheme(theme){
+ document.documentElement.dataset.theme=theme;
+ const button=$('theme-toggle'),light=theme==='light';
+ button.textContent=light?'◐':'☼';
+ button.setAttribute('aria-label',light?'Switch to dark mode':'Switch to light mode');
+ document.querySelectorAll('.dislocation-chart canvas').forEach(canvas=>chartDraws.get(canvas)?.());
+}
+setTheme(preferences.get('theme')==='light'?'light':'dark');
+$('theme-toggle').addEventListener('click',()=>{
+ const theme=document.documentElement.dataset.theme==='light'?'dark':'light';
+ setTheme(theme);preferences.set('theme',theme);
+});
+function setSidebar(collapsed){
+ document.body.dataset.sidebar=collapsed?'collapsed':'open';
+ sidebar.inert=compact.matches&&collapsed;
+ toggle.setAttribute('aria-expanded',String(!collapsed));
+}
+function restoreSidebar(){setSidebar(compact.matches||preferences.get('sidebar')==='collapsed');}
+restoreSidebar();
+compact.addEventListener('change',restoreSidebar);
+toggle.addEventListener('click',()=>{
+ const collapsed=document.body.dataset.sidebar!=='collapsed';
+ setSidebar(collapsed);
+ if(!compact.matches)preferences.set('sidebar',collapsed?'collapsed':'open');
+});
+function activeWorkspace(){
+ const active=workspaceLinks.find(link=>link.hash===location.hash)??workspaceLinks[0];
+ for(const link of workspaceLinks){
+  if(link===active)link.setAttribute('aria-current','location');else link.removeAttribute('aria-current');
+ }
+ $('workspace-location').textContent=active.title;
+}
+window.addEventListener('hashchange',activeWorkspace);
+workspaceLinks.forEach(link=>link.addEventListener('click',()=>{if(compact.matches)setSidebar(true);}));
+activeWorkspace();
+
+const palette=$('command-palette'),commandInput=$('command-search'),commandResults=$('command-results');
+const commands=[
+ ...['SOL-PERP','BTC-PERP','ETH-PERP'].map(label=>({label,group:'Market',action(){
+  location.hash='derivatives';
+  $('derivative-market').value=label;
+  $('derivative-form').requestSubmit();
+ }})),
+ ...workspaceLinks.map(link=>({label:link.title,group:'Workspace',action(){location.hash=link.hash;}}))
+];
+let commandIndex=0,visibleCommands=[];
+function highlightCommand(){
+ [...commandResults.querySelectorAll('button')].forEach((button,index)=>button.toggleAttribute('data-active',index===commandIndex));
+}
+function runCommand(command){if(command){palette.close();command.action();}}
+function filterCommands(){
+ const query=commandInput.value.trim().toLowerCase();
+ visibleCommands=commands.filter(command=>(command.label+' '+command.group).toLowerCase().includes(query));
+ commandIndex=0;commandResults.replaceChildren();
+ for(const command of visibleCommands){
+  const button=el('button',command.label);
+  button.type='button';button.append(el('small',command.group));
+  button.addEventListener('click',()=>runCommand(command));commandResults.append(button);
+ }
+ if(!visibleCommands.length)commandResults.append(el('p','No matching markets or workspace pages.','research-state'));
+ highlightCommand();
+}
+function openCommands(){
+ if(palette.open)return;
+ palette.showModal();commandInput.value='';filterCommands();commandInput.focus();
+}
+document.querySelectorAll('[data-open-command]').forEach(button=>button.addEventListener('click',openCommands));
+commandInput.addEventListener('input',filterCommands);
+commandInput.addEventListener('keydown',event=>{
+ if(event.key==='Enter'&&visibleCommands.length){event.preventDefault();runCommand(visibleCommands[commandIndex]);}
+ if((event.key==='ArrowDown'||event.key==='ArrowUp')&&visibleCommands.length){
+  event.preventDefault();commandIndex=(commandIndex+(event.key==='ArrowDown'?1:-1)+visibleCommands.length)%visibleCommands.length;
+  highlightCommand();commandResults.querySelector('[data-active]')?.scrollIntoView({block:'nearest'});
+ }
+});
+document.addEventListener('keydown',event=>{
+ if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){
+  event.preventDefault();
+  if(palette.open)palette.close();else openCommands();
+ }
+});
+
+}
