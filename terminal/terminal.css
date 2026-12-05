@@ -456,3 +456,14 @@ footer{display:flex;justify-content:space-between;align-items:center;gap:var(--s
   body[data-workspace-sidebar=collapsed] .sidebar nav a{font-size:0}
   body[data-workspace-sidebar=collapsed] .sidebar nav a .nav-index{font-size:var(--t-2xs)}
 }
+:root[data-theme=dark] .research-nav a[aria-current=true],
+:root[data-theme=dark] .dislocation-tabs button[aria-pressed=true]{color:var(--forest)}
+:root[data-theme=dark] :is(.demo-notice strong,.demo-label,.legend .unknown){color:var(--oxide)}
+:root[data-theme=dark] td:is([data-band="2"],[data-band="3"],[data-band="4"]) .cell-meta{color:var(--slate)}
+:root[data-theme=dark] input::placeholder{color:var(--slate)}
+:root[data-theme=dark] .topbar{background:var(--surface)}
+:root[data-theme=dark] .research-nav a:not([aria-current=true]){background:var(--sunken)}
+:root[data-theme=dark] .research-nav a:hover{background:var(--hover)}
+:root[data-theme=dark] .dislocation-tabs button:not([aria-pressed=true]){background:var(--sunken)}
+:root[data-theme=dark] .dislocation-tabs button:hover{background:var(--hover)}
+:root[data-theme=dark] button.ghost{background:var(--raised);color:var(--ink)}

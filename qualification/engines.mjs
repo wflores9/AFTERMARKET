@@ -64,7 +64,7 @@ function audit(){
 }
 
 const engines=[['chromium',chromium,{executablePath:process.env.AM_QUALIFY_CHROMIUM||'/usr/bin/google-chrome',chromiumSandbox:true,args:['--disable-background-networking']}],
-  ['firefox',firefox,{}],['webkit',webkit,{}]];
+  ['firefox',firefox,{}],['webkit',webkit,{executablePath:webkit.executablePath()}]];
 const viewports=[['desktop',1440,900],['tablet',820,1180],['mobile',390,844]];
 
 for(const [engine,type,launch] of engines){
@@ -150,6 +150,15 @@ for(const [engine,type,launch] of engines){
             const terminal=await page.evaluate(audit);
             t.diagnostic(engine+' '+device+' terminal text nodes contrast-checked '+terminal.checked);
             assert.deepEqual(terminal.issues,[]);
+            if(device==='desktop'){
+              await page.getByRole('button',{name:'Switch to dark mode'}).click();
+              assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+              await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+              const dark=await page.evaluate(audit);
+              t.diagnostic(engine+' dark workspace text nodes contrast-checked '+dark.checked);
+              assert.deepEqual(dark.issues,[]);
+              await page.getByRole('button',{name:'Switch to light mode'}).click();
+            }
             // Keyboard: skip link is first in the tab order and visibly focused.
             await page.goto(origin);
             await page.keyboard.press('Tab');
