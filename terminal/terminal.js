@@ -229,10 +229,12 @@ function renderIntelligence(out,data){
   'Finalized RPC account corroboration unavailable for this scope.'));
  const history=r.evidence.historical;
  if(history){
-  out.append(el('h3','Historical CoinGecko OHLCV'),el('p',history.bars.length+' observed hourly bars · '+history.conflicts.length+' conflicting hours excluded. Liquidity, holder retention and launchpad evidence unavailable from OHLCV.'));
-  if(history.bars.length)out.append(chart({label:'Hourly OHLCV',aria:'Historical CoinGecko hourly candles; hollow bodies closed at or above open, filled bodies closed below open',
+  // Only observed CoinGecko evidence is attributed to CoinGecko; anything else is labelled synthetic.
+  const observedBars=r.datasetMode==='observed',barKind=observedBars?'observed':'synthetic';
+  out.append(el('h3',observedBars?'Historical CoinGecko OHLCV':'Historical OHLCV (synthetic fixture)'),el('p',history.bars.length+' '+barKind+' hourly bars · '+history.conflicts.length+' conflicting hours excluded. Liquidity, holder retention and launchpad evidence unavailable from OHLCV.'));
+  if(history.bars.length)out.append(chart({label:'Hourly OHLCV',aria:(observedBars?'Historical CoinGecko':'Synthetic')+' hourly candles; hollow bodies closed at or above open, filled bodies closed below open',
    candles:history.bars.map(b=>({x:b.timestamp*1000,o:b.open,h:b.high,l:b.low,c:b.close,v:b.volume})),yFormat:compactUsd,
-   caption:history.bars.length+' observed hourly bars · hollow = close ≥ open · filled = close < open · conflicting hours excluded, not interpolated.'}));
+   caption:history.bars.length+' '+barKind+' hourly bars · hollow = close ≥ open · filled = close < open · conflicting hours excluded, not interpolated.'}));
   if(history.bars.length)out.append(researchTable(['Hour (UTC)','Open','High','Low','Close','Volume'],
    history.bars.map(b=>[new Date(b.timestamp*1000).toISOString(),usd(b.open),usd(b.high),usd(b.low),usd(b.close),usd(b.volume)])));
  }
@@ -620,9 +622,15 @@ function chart({label,aria,caption,points=[],candles=null,missing=[],x='time',xD
   });
   surface.addEventListener('blur',()=>{active=null;show(null);});
   draw();
+  // Redraw outside the observer callback so a resize never re-enters the
+  // observation loop (Firefox reports that as an error).
+  let resizeFrame=0;
   if(typeof ResizeObserver==='function')new ResizeObserver(entries=>{
     const w=Math.round(entries[0].contentRect.width);
-    if(w>0&&Math.abs(w-lastWidth)>2){lastWidth=width=w;draw();}
+    if(w>0&&Math.abs(w-lastWidth)>2&&!resizeFrame)resizeFrame=requestAnimationFrame(()=>{
+      resizeFrame=0;const now=Math.round(surface.getBoundingClientRect().width);
+      if(now>0&&Math.abs(now-lastWidth)>2){lastWidth=width=now;draw();}
+    });
   }).observe(surface);
   return figure;
 }

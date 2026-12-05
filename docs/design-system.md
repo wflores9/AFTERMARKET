@@ -99,6 +99,7 @@ Every interface candidate runs:
 
 - `npm test`, including `test/design-system.test.mjs` (identity tokens, CSP compatibility, no third-party branding, navigation integrity, chart integrity, documentation).
 - `qualification/browser.mjs` at 1440×900, 820×1180 and 390×844: existing research flows plus palette, scroll-spy, inspector, keyboard chart cursor, product page, no horizontal overflow, no page errors and no external requests. Screenshots and SHA-256 fingerprints are written to `data/qualification/<sha>-screenshots` under the full acceptance run.
+- `qualification/engines.mjs` on Chromium, Firefox and WebKit at the same three widths: core flows, the deterministic synthetic OHLCV fixture (23 candles, one excluded hour, labelled synthetic) and an automated audit (control names, landmarks, unique ids, one `h1`, heading order, alternative text, chart names and computed text contrast of at least 4.5:1, or 3:1 for large text).
 - `npm run build` and the workerd smoke check.
 
 ## 12. Change control

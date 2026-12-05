@@ -78,3 +78,17 @@ test('product page keeps disclosures within the presentation system',()=>{
   assert.match(html,/aria-label="Schematic of the research workspace[^"]*no market data\."/);
   assert.doesNotMatch(html.slice(html.indexOf('class="window"'),html.indexOf('window-caption')),/\d+(?:\.\d+)?%|\$\d/);
 });
+
+test('public asset directory matches the server allowlists exactly',async()=>{
+  const {readdirSync}=await import('node:fs');
+  const published=readdirSync(new URL('../terminal/',import.meta.url)).sort();
+  assert.deepEqual(published,['about.html','brand-mark-reversed.svg','brand-mark.svg','favicon.svg','index.html','terminal.css','terminal.js']);
+  const worker=read('edge/worker.mjs'),local=read('src/terminal.mjs');
+  for(const file of published){
+    const path='/'+(file==='index.html'?'':file==='about.html'?'about':file);
+    assert.ok(worker.includes("'"+path+"'"),'worker '+path);
+    assert.ok(local.includes("'"+path+"'"),'local '+path);
+  }
+  for(const text of [css,js,...Object.values(pages)])
+    assert.doesNotMatch(text,/sourceMappingURL|AM_[A-Z_]*KEY|api-key=|BEGIN [A-Z ]*PRIVATE KEY/);
+});

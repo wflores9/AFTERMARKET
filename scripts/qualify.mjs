@@ -1,5 +1,6 @@
 import {execFileSync,spawnSync} from 'node:child_process';
-import {mkdirSync,writeFileSync,readdirSync} from 'node:fs';
+import {mkdirSync,writeFileSync,readdirSync,mkdtempSync,chownSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 
@@ -22,6 +23,7 @@ if(major!==22||minor<16){
 process.umask(0o077);
 const env={PATH:process.env.PATH,HOME:process.env.HOME,TMPDIR:process.env.TMPDIR,
   AM_QUALIFY_CHROMIUM:process.env.AM_QUALIFY_CHROMIUM,
+  AM_QUALIFY_BROWSERS_PATH:process.env.AM_QUALIFY_BROWSERS_PATH,
   AM_QUALIFICATION_SCREENSHOTS:join('data','qualification',expected+'-screenshots'),CI:'true'};
 const files=[];
 function walk(dir){
@@ -33,8 +35,25 @@ function walk(dir){
 }
 for(const dir of ['src','edge','test','terminal','scripts','qualification'])walk(dir);
 const steps=[];
-function step(name,args){
-  const result=spawnSync(process.execPath,args,{env,encoding:'utf8',timeout:180000,maxBuffer:16*1024*1024});
+// PostgreSQL refuses to initialize a cluster as root. When qualification runs
+// as root (for example a disposable container), run only the database step as
+// a dedicated unprivileged account with a private temporary directory. The
+// candidate checkout must be readable, never writable, by that account. Fail
+// closed when no unprivileged account is available; never run initdb as root.
+function unprivileged(){
+  if(typeof process.getuid!=='function'||process.getuid()!==0)return {};
+  const user=process.env.AM_QUALIFY_PG_USER||'postgres';
+  if(!/^[a-z_][a-z0-9_-]{0,31}$/.test(user))throw Error('Invalid unprivileged qualification account');
+  const id=flag=>Number(execFileSync('id',[flag,user],{encoding:'utf8'}).trim());
+  const uid=id('-u'),gid=id('-g');
+  if(!Number.isInteger(uid)||uid===0||!Number.isInteger(gid)||gid===0)throw Error('Unprivileged qualification account required');
+  const scratch=mkdtempSync(join(tmpdir(),'am-qual-unprivileged-'));
+  chownSync(scratch,uid,gid);
+  return {uid,gid,scratch,user};
+}
+function step(name,args,{uid,gid,scratch}={}){
+  const run=scratch?{...env,TMPDIR:scratch,HOME:scratch}:env;
+  const result=spawnSync(process.execPath,args,{env:run,encoding:'utf8',timeout:180000,maxBuffer:16*1024*1024,...(scratch?{uid,gid}:{})});
   const output=(result.stdout??'')+(result.stderr??'');
   steps.push({name,exitCode:result.status,error:result.error?.code??null,output});
   if(output)process.stdout.write(output);
@@ -49,8 +68,15 @@ const pass=syntax.every(Boolean)&&[
   step('complete dependency lock metadata',['scripts/verify-lock.mjs']),
   step('repository history secret scan',['scripts/scan-history.mjs']),
   step('fixture regression',[...tests,'--test-concurrency=1',...readdirSync('test').filter(name=>name.endsWith('.test.mjs')).sort().map(name=>join('test',name))]),
-  step('isolated PostgreSQL and restore',[...tests,'qualification/postgres.mjs']),
+  (()=>{
+    let identity;
+    try{identity=unprivileged();}
+    catch(error){steps.push({name:'isolated PostgreSQL and restore',exitCode:null,error:error.message,output:''});return false;}
+    try{return step('isolated PostgreSQL and restore'+(identity.user?' (unprivileged '+identity.user+')':''),[...tests,'qualification/postgres.mjs'],identity);}
+    finally{if(identity.scratch)rmSync(identity.scratch,{recursive:true,force:true});}
+  })(),
   step('desktop, tablet and mobile browser',[...tests,'qualification/browser.mjs']),
+  step('Chromium, Firefox and WebKit cross-engine and accessibility',[...tests,'qualification/engines.mjs']),
   step('Cloudflare candidate bundle',['node_modules/vite/bin/vite.js','build']),
   step('local workerd smoke',[...tests,'qualification/worker.mjs']),
   step('isolated staging and public Worker profiles',['scripts/qualify-worker-profiles.mjs',offlineFetch])
