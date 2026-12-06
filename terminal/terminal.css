@@ -264,6 +264,7 @@ td[data-band="2"] .cell-meta,td[data-band="3"] .cell-meta,td[data-band="4"] .cel
 .c-tag rect{fill:var(--ink)}
 .c-tag text{fill:var(--paper);font:600 10.5px var(--font-mono)}
 .c-tag.is-last rect{fill:var(--forest)}
+:root[data-theme=dark] .c-tag.is-last text{fill:var(--deep)}
 .c-up{fill:var(--surface);stroke:var(--forest);stroke-width:1.25}
 .c-down{fill:var(--oxide);stroke:var(--oxide);stroke-width:1.25}
 .c-wick-up{stroke:var(--forest)}.c-wick-down{stroke:var(--oxide)}

@@ -45,6 +45,7 @@ $('research-access').addEventListener('submit',event=>{
   clearPrivateViews();
   researchToken=$('research-token').value;
   $('research-token').value='';
+  if(replayWorkspace)$('account-status').textContent='Checking research access…';
   $('research-lock').hidden=false;
   if(replayWorkspace) $('derivative-form').requestSubmit();
   else load();
@@ -53,7 +54,12 @@ $('research-lock').addEventListener('click',()=>{
   researchToken=null;
   $('research-lock').hidden=true;
   clearPrivateViews();
-  load();
+  if(replayWorkspace){
+   $('research-access').hidden=false;
+   $('account-status').textContent='Owner access · Read-only replay';
+   $('derivative-result').textContent='Unlock research to view finalized market observations.';
+   $('research-token').focus();
+  }else load();
 });
 window.addEventListener('pagehide',()=>{
   researchToken=null;
@@ -315,6 +321,10 @@ researchForm('derivative-form','derivative-result','/api/derivatives',()=>{
 },(out,data)=>{
  out.replaceChildren();
  modeLabel(out,data);
+ if(replayWorkspace){
+  $('research-access').hidden=true;
+  $('account-status').textContent='Owner access · Research unlocked';
+ }
  if(data.datasetMode==='observed')renderMarketOverview(out,data.dislocation);
  renderDislocation(out,data.dislocation);
  if(replayWorkspace)return;
