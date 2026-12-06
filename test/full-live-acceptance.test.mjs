@@ -26,7 +26,7 @@ function mockFetch({datasetMode='observed',anonymousStatus=403,receipts=observat
     else if(path==='/api/autopsy')value={...good,state:'observed',series:[{at:days[0]}]};
     else if(path==='/api/studio')value={...good,report:{cohorts:[]}};
     else if(path==='/api/intelligence')value={...good,recordSha256:'a'.repeat(64),report:{...good,evidence:{status:statuses}}};
-    else if(path==='/api/derivatives')value={...good,markets:[{market:'0'}],dislocation:{...good,markets:[{views:allViews}]}};
+    else if(path==='/api/derivatives')value={...good,markets:[{market:'0',source:'velocity-onchain',finality:'finalized'}],dislocation:{...good,markets:[{views:allViews}]}};
     else if(path==='/api/derivatives/history')value={rows:receipts.filter(x=>x.market===u.searchParams.get('market')&&
       x.observedAt<=u.searchParams.get('asOf')&&x.knownAt<=u.searchParams.get('knowledgeAsOf')),next:null};
     else return Response.json({error:'not found'},{status:404});
