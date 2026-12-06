@@ -1,0 +1,11 @@
+[Unit]
+Description=AFTERMARKET governed derivatives collection schedule
+
+[Timer]
+OnCalendar=hourly
+Persistent=false
+RandomizedDelaySec=120
+Unit=aftermarket-derivatives.service
+
+[Install]
+WantedBy=timers.target

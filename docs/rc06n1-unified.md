@@ -1,0 +1,9 @@
+# RC 06-N.1 unified replay candidate
+
+Claude's design specification is the reference presentation. The integration preserves the optional workspace theme, collapsible desktop navigation, market commands and observed summary from RC 06-L. The shared SVG chart retains exact raw readouts and does not connect samples across gaps. Existing provider, database, access, and asset boundaries are retained.
+
+Run the exact-commit acceptance from a clean checkout using the pinned browsers. The inherited PostgreSQL runner refuses root for database initialization. Separately run the private observed Worker qualification against the existing four-receipt report. Receipt bytes and backups remain outside Git. The browser smoke test uses local D1, a signed fixture assertion and the original finalized snapshots. No fresh collection is required.
+
+Use the two Worker modules and asset manifest from the observed qualification. The candidate is an isolated replay-only Worker at research.blockchain-d7e.workers.dev with an internal research-data Worker and dedicated competition D1. The public-facing Worker has an asset allowlist and validates the exact origin, Access signature, issuer, audience, expiry and owner for every page and research read. Configure no preview URLs or alternate data routes. Keep the data Worker off public routes and keep Cron and provider credentials disabled for replay. See the exact [binding, capacity and rollback plan](rc06k-cloudflare-research.md).
+
+The founder must authorize hosted canary provisioning and deployment separately. Before opening access, qualify hosted CPU and memory, imported receipt digests, owner and signed-out enforcement, and authenticated non-owner rejection where an authorized identity exists. In a failed canary, close only the candidate's route and keep Access and the existing terminal intact. The competition recording uses replay and is subject to founder acceptance and submission authorization.

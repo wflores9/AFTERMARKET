@@ -1,0 +1,40 @@
+{
+  "name": "aftermarket",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.16 <23"
+  },
+  "scripts": {
+    "test": "node --test",
+    "ingest": "node src/ingest.mjs",
+    "collect": "node src/collect-cli.mjs",
+    "report": "node src/report-cli.mjs",
+    "terminal": "node src/terminal-cli.mjs",
+    "access": "node src/access-cli.mjs",
+    "advanced": "node src/advanced-cli.mjs",
+    "demo": "node src/terminal-cli.mjs --demo",
+    "build": "vite build",
+    "security:local": "node scripts/verify-lock.mjs && node scripts/scan-history.mjs",
+    "qualify": "node scripts/qualify.mjs",
+    "import:postgres": "node src/postgres-import-cli.mjs",
+    "ledger": "node src/ledger-cli.mjs",
+    "data:ops": "node src/data-ops-cli.mjs",
+    "import:history": "node src/historical-import-cli.mjs",
+    "import:attribution": "node src/attribution-cli.mjs",
+    "derivatives": "node src/derivatives-cli.mjs"
+  },
+  "dependencies": {
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "2.0.0-rc.3",
+    "cf": "1.0.0-rc.1",
+    "playwright-core": "1.56.1",
+    "vite": "8.4.0"
+  },
+  "overrides": {
+    "ws": "8.23.0"
+  }
+}

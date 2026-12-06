@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0a1010">
+  <meta name="description" content="An evidence-first Solana research terminal for derivatives and market lifecycles.">
+  <title>AFTERMARKET — Beyond the launch</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/terminal.css">
+</head>
+<body class="premium-site">
+<a class="skip" href="#main">Skip to content</a>
+<header class="pm-header">
+  <a class="pm-brand" href="/about"><img src="/brand-mark-reversed.svg" width="29" height="29" alt="">AFTERMARKET<span>.</span></a>
+  <nav aria-label="Product"><a href="#workspace">Workspace</a><a href="#evidence">Evidence</a></nav>
+  <a class="pm-terminal" href="/">Open terminal <span aria-hidden="true">→</span></a>
+</header>
+<main id="main">
+  <section class="pm-hero">
+    <div class="pm-orbit" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
+    <div class="pm-intro">
+      <p class="pm-kicker"><span></span> SOLANA MARKET INTELLIGENCE</p>
+      <h1>Inside Solana<br>perpetuals<span>.</span></h1>
+      <p class="pm-lede">See how much open interest changed across SOL, BTC and ETH. Replay the market at an earlier cutoff and inspect the finalized account behind each reading.</p>
+      <div class="pm-actions"><a href="/#derivatives">Open derivatives <span aria-hidden="true">→</span></a><a href="#workspace">Explore the workflow <span aria-hidden="true">↓</span></a></div>
+    </div>
+    <div class="pm-product" id="workspace">
+      <fieldset class="pm-console">
+        <legend class="pm-sr">Choose a research workflow</legend>
+        <div class="pm-console-head"><span><i></i> AFTERMARKET / WORKSPACE PREVIEW</span><span>DERIVATIVES WORKSPACE</span></div>
+        <input class="pm-choice" type="radio" name="workflow" id="pm-market" checked>
+        <input class="pm-choice" type="radio" name="workflow" id="pm-replay">
+        <input class="pm-choice" type="radio" name="workflow" id="pm-proof">
+        <div class="pm-modes"><label for="pm-market">Markets</label><label for="pm-replay">Replay</label><label for="pm-proof">Evidence</label></div>
+        <div class="pm-stage pm-market">
+          <h2>Market structure</h2>
+          <div class="pm-market-preview" aria-label="Terminal preview with private values hidden">
+            <header><strong>Chart workspace</strong><span>SYNTHETIC PREVIEW</span></header>
+            <img class="pm-workspace-image" src="/workspace-preview.webp" width="1094" height="281" alt="Actual AFTERMARKET chart interface in its labeled synthetic demo, showing sampled candles and volume.">
+            <p class="pm-image-label">Synthetic product demonstration · Illustrative market values</p>
+            <footer>Chart cursor <span>Sampled candles · Volume</span></footer>
+          </div>
+          <div class="pm-grid"><div><b>SOL-PERP</b><span>Funding</span></div><div><b>BTC-PERP</b><span>Open interest</span></div><div><b>ETH-PERP</b><span>Last fill</span></div></div>
+          <a href="/#derivatives">Explore derivatives →</a>
+        </div>
+        <div class="pm-stage pm-replay">
+          <h2>Replay a point in time</h2>
+          <div class="pm-grid"><div><b>Observed</b><span>When it happened</span></div><div><b>Known</b><span>When it became available</span></div><div><b>Replay</b><span>What the study can use</span></div></div>
+          <a href="/#derivatives">Open replay workspace →</a>
+        </div>
+        <div class="pm-stage pm-proof">
+          <h2>Trace a reading</h2>
+          <div class="pm-grid"><div><b>Source</b><span>Protocol and units</span></div><div><b>Finality</b><span>Solana account slot</span></div><div><b>Coverage</b><span>Available inputs</span></div></div>
+          <a href="/#method">Inspect methodology →</a>
+        </div>
+        <div class="pm-console-foot"><span></span> Terminal preview. Market values are shown in the protected workspace.</div>
+      </fieldset>
+    </div>
+  </section>
+  <section class="pm-evidence" id="evidence">
+    <div><p class="pm-kicker">RESEARCH STANDARD</p><h2>Follow the evidence.</h2></div>
+    <div class="pm-evidence-grid">
+      <article><h3>Read open interest</h3><p>Compare successive observations in each market’s native units. Each value has a timestamp you can inspect.</p></article>
+      <article><h3>Replay both cutoffs</h3><p>Separate when a market observation occurred from when it became available.</p></article>
+      <article><h3>Inspect coverage</h3><p>Review finality, provenance and unavailable inputs alongside each result.</p></article>
+    </div>
+  </section>
+</main>
+<footer class="pm-footer"><a class="pm-brand" href="/about">AFTERMARKET<span>.</span></a><a href="/">Open terminal →</a></footer>
+</body>
+</html>

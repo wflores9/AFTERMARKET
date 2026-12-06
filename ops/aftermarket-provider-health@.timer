@@ -1,0 +1,11 @@
+[Unit]
+Description=AFTERMARKET scoped provider health schedule for %i
+
+[Timer]
+OnCalendar=*:0/15
+Persistent=false
+RandomizedDelaySec=30
+Unit=aftermarket-provider-health@%i.service
+
+[Install]
+WantedBy=timers.target
