@@ -1,4 +1,3 @@
-import {operatorAuthorized} from '../../src/research-auth.mjs';
 import {ownerAccess} from './access-jwt.mjs';
 
 const headers={
@@ -28,11 +27,9 @@ export function observedWorker({checkOwner=ownerAccess()}={}){
       !await checkOwner(request.headers.get('Cf-Access-Jwt-Assertion'),env))return json(403,{error:'Owner access required'});
     if(request.method!=='GET')return json(405,{error:'Method not allowed'});
     if(url.pathname==='/api/account')return json(200,{
-      signedIn:true,ownerAccess:true,plan:'owner',accountAvailable:false,privateResearch:true,walletRead:false,workspace:'derivatives-replay'
+      signedIn:true,ownerAccess:true,researchAccess:'owner',plan:'owner',accountAvailable:false,privateResearch:true,walletRead:false,workspace:'derivatives-replay'
     });
     if(url.pathname==='/api/derivatives'||url.pathname==='/api/derivatives/history'){
-      if(!operatorAuthorized(request.headers.get('Authorization'),env.AM_RESEARCH_TOKEN))
-        return json(403,{error:'Private research unlock required'});
       try{
         if(!(await env.RESEARCH_LIMIT.limit({key:'aftermarket-owner'})).success)
           return json(429,{error:'Research limit reached'});

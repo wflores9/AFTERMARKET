@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {generateKeyPairSync,randomBytes,sign,createHash} from 'node:crypto';
+import {generateKeyPairSync,sign,createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {mkdir,readFile,writeFile,readdir,stat} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
@@ -33,7 +33,6 @@ const policy=retention(dataEnv,'research');
 const {publicKey,privateKey}=generateKeyPairSync('rsa',{modulusLength:2048});
 const jwk={...publicKey.export({format:'jwk'}),kid:'local-fixture',alg:'RS256',use:'sig'};
 const audience='a'.repeat(64),team='qualification.cloudflareaccess.com',owner='owner@example.test';
-const operator=randomBytes(32).toString('base64url');
 const host='https://research.blockchain-d7e.workers.dev';
 const b64=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
 function jwt(overrides={},header={}){
@@ -59,7 +58,7 @@ function start(dbId='observed-private',storage=persistence){
     {config:{name:'research',manifest:frontManifest,compatibilityDate:'2026-11-26',
       compatibilityFlags:['nodejs_compat'],env:{
         ...textBindings({AM_RESEARCH_ENABLED:'yes',ACCESS_TEAM_HOST:team,ACCESS_OWNER_EMAIL:owner,
-          ACCESS_AUD:audience,AM_RESEARCH_TOKEN:operator}),
+          ACCESS_AUD:audience}),
         ASSETS:{type:'assets'},RESEARCH_DATA:{type:'worker',worker:'research-data'},
         RESEARCH_LIMIT:{type:'rate-limit',namespace:'5301',simple:{limit:60,period:60}}
       },assets:{directory:join(staged,'assets'),hasUserWorker:true,runWorkerFirst:true}},
@@ -158,20 +157,23 @@ try{
   await assert.rejects(cron.scheduled(null,cronEnv),/collection unavailable/i);
   assert.equal(contacts,3);
 
-  const headers={'Cf-Access-Jwt-Assertion':jwt(),Authorization:'Bearer '+operator};
+  const headers={'Cf-Access-Jwt-Assertion':jwt()};
   const request=(path,init={})=>mf.dispatchFetch(host+path,{headers,...init});
   const assertStatus=async(path,status,init)=>assert.equal((await request(path,init)).status,status,path);
   for(const path of ['/','/terminal.js','/api/account','/api/derivatives','/assets/terminal.js']){
     await assertStatus(path,403,{headers:{}});
   }
+  const history='/api/derivatives/history?market=0&asOf='+asOf+'&knowledgeAsOf='+asOf;
   for(const invalid of [jwt({email:'nonowner@example.test'}),jwt({aud:['b'.repeat(64)]}),jwt({exp:1}),
     jwt({iss:'https://other.cloudflareaccess.com'}),jwt({}, {alg:'none'}),jwt().replace(/\.[^.]+$/,'.bad')]){
-    await assertStatus('/',403,{headers:{'Cf-Access-Jwt-Assertion':invalid}});
+    for(const path of ['/','/api/account','/api/derivatives',history]){
+      await assertStatus(path,403,{headers:{'Cf-Access-Jwt-Assertion':invalid}});
+    }
   }
-  await assertStatus('/api/derivatives',403,{headers:{'Cf-Access-Jwt-Assertion':jwt()}});
-  const history='/api/derivatives/history?market=0&asOf='+asOf+'&knowledgeAsOf='+asOf;
+  const account=await (await request('/api/account')).json();
+  assert.equal(account.researchAccess,'owner');
+  assert.equal(account.walletRead,false);
   await assertStatus(history,403,{headers:{}});
-  await assertStatus(history,403,{headers:{'Cf-Access-Jwt-Assertion':jwt()}});
   await assertStatus(history,405,{method:'POST'});
   await assertStatus(history+'&beforeRecord=helius:1',400);
   const historyPage=await request(history);
@@ -248,8 +250,9 @@ try{
       await route.fulfill({status:r.status,headers:Object.fromEntries(r.headers),body:Buffer.from(await r.arrayBuffer())});
     });
     await page.goto(host);
-    await page.locator('#research-token').fill(operator);
-    await page.getByRole('button',{name:'Unlock research'}).click();
+    await page.locator('.insight-value').first().waitFor();
+    assert.equal(await page.getByLabel('Private research token').isVisible(),false);
+    assert.equal(await page.getByRole('button',{name:'Unlock research'}).isVisible(),false);
     const out=page.locator('#derivative-result');
     await page.locator('#market-filters > summary').click();
     for(const asset of ['SOL','BTC','ETH']){
@@ -318,7 +321,7 @@ try{
       receiptPayloadBytes:receipts.reduce((n,r)=>n+Buffer.byteLength(JSON.stringify(r)),0),
       localSqliteFileBytes:dbFiles},
     access:{signedFixtureJwt:true,signOutRejected:true,wrongIdentityAudienceIssuerSignatureRejected:true,
-      alternateHostRejected:true,operatorRequired:true,privatePathsRejected:true,walletUnavailable:true},
+      alternateHostRejected:true,ownerAssertionSufficient:true,privatePathsRejected:true,walletUnavailable:true},
     measurement,loadFixture:{rows:337,...loadMeasurement},fingerprint:report.dislocation.fingerprint};
   const encoded=JSON.stringify(proof,null,2)+'\n';
   await writeFile(join(output,'qualification.json'),encoded,{mode:0o600});

@@ -42,6 +42,39 @@ test('owner assets retain their bytes and render despite generic upload metadata
   assert.equal((await request('/', false)).status, 403);
   assert.equal((await request('/index.html')).status, 404);
   assert.equal((await request('/worker.mjs')).status, 404);
-  assert.equal((await request('/api/derivatives')).status, 403);
+  assert.equal((await request('/api/derivatives', false)).status, 403);
   assert.deepEqual(paths, routes.map(([,file]) => '/' + file));
+});
+
+test('verified staging owner can read retained evidence without a second credential', async () => {
+  const handler = observedWorker({checkOwner: async assertion => assertion === 'fixture-owner'});
+  const origin = 'https://research.blockchain-d7e.workers.dev';
+  const forwarded = [];
+  const env = {
+    AM_RESEARCH_ENABLED: 'yes',
+    RESEARCH_LIMIT: {limit: async () => ({success: true})},
+    RESEARCH_DATA: {fetch: async url => {
+      forwarded.push(url);
+      return Response.json({rows: []});
+    }}
+  };
+  const owner = {'Cf-Access-Jwt-Assertion': 'fixture-owner'};
+  const account = await handler(new Request(origin + '/api/account', {headers: owner}), env);
+  assert.equal(account.status, 200);
+  assert.equal((await account.json()).researchAccess, 'owner');
+  const paths = ['/api/derivatives', '/api/derivatives/history?market=0'];
+  for (const path of paths) {
+    for (const headers of [{}, {'Cf-Access-Jwt-Assertion': 'fixture-other'}, {Authorization: 'Bearer ' + 'x'.repeat(43)}]) {
+      assert.equal((await handler(new Request(origin + path, {headers}), env)).status, 403);
+    }
+    assert.equal((await handler(new Request(origin + path, {headers: owner}), {...env, AM_RESEARCH_ENABLED: 'no'})).status, 403);
+    assert.equal((await handler(new Request('https://wrong.example' + path, {headers: owner}), env)).status, 403);
+    assert.equal((await handler(new Request(origin + path, {headers: owner, method: 'POST'}), env)).status, 405);
+    const limited = {...env, RESEARCH_LIMIT: {limit: async () => ({success: false})}};
+    assert.equal((await handler(new Request(origin + path, {headers: owner}), limited)).status, 429);
+    const response = await handler(new Request(origin + path, {headers: owner}), env);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('Cache-Control'), /no-store/);
+  }
+  assert.deepEqual(forwarded, paths.map(path => 'http://research.internal' + path));
 });

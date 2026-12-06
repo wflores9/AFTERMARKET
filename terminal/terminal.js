@@ -3,9 +3,9 @@ const $=id=>document.getElementById(id);
 const el=(tag,value,cls)=>{const n=document.createElement(tag);if(value!==undefined)n.textContent=String(value);if(cls)n.className=cls;return n;};
 const percent=n=>typeof n==='number'&&Number.isFinite(n)?n.toLocaleString(undefined,{maximumFractionDigits:1})+'%':'—';
 let result=null,request=0,demo=null,researchToken=null,accessRevision=0;
-let replayWorkspace=false;
+let replayWorkspace=false,ownerReplay=false;
 const researchFetch=path=>fetch(path,{redirect:'error',cache:'no-store',
-  headers:researchToken?{Authorization:'Bearer '+researchToken}:{}});
+  headers:!ownerReplay&&researchToken?{Authorization:'Bearer '+researchToken}:{}});
 const expirations=new Map();
 function expireView(key, until, clear){
   clearTimeout(expirations.get(key));
@@ -42,6 +42,7 @@ function clearPrivateViews(){
 }
 $('research-access').addEventListener('submit',event=>{
   event.preventDefault();
+  if(ownerReplay)return;
   clearPrivateViews();
   researchToken=$('research-token').value;
   $('research-token').value='';
@@ -65,6 +66,9 @@ window.addEventListener('pagehide',()=>{
   researchToken=null;
   $('research-lock').hidden=true;
   clearPrivateViews();
+});
+window.addEventListener('pageshow',event=>{
+  if(event.persisted&&ownerReplay)location.reload();
 });
 const measureNames={medianRetentionPct:'Liquidity retained',observedActivePct:'Observed activity',activityCoveragePct:'Activity coverage',retentionCoveragePct:'Retention coverage'};
 function coverage(c,m){return m==='medianRetentionPct'||m==='retentionCoveragePct'?c.retentionCoveragePct:c.activityCoveragePct;}
@@ -129,6 +133,10 @@ async function accountStatus(){
   try{const r=await fetch('/api/account');if(!r.ok)throw Error();const a=await r.json();
     if(a.workspace==='derivatives-replay'){
       replayWorkspace=true;
+      // Only the protected replay backend may advertise this owner session.
+      const ownerSession=a.signedIn===true&&a.ownerAccess===true;
+      ownerReplay=ownerSession&&a.researchAccess==='owner';
+      const needsToken=ownerSession&&a.researchAccess===undefined&&a.privateResearch===true;
       $('replay-methods').hidden=false;
       $('lifecycle-methods').hidden=true;
       const heading=$('derivatives-heading');
@@ -144,9 +152,12 @@ async function accountStatus(){
       }
       document.querySelector('.research-nav .nav-group').hidden=true;
       $('edition-stamp').textContent='FINALIZED REPLAY';
-      $('account-status').textContent='Owner access · Read-only replay';
-      $('research-access').hidden=false;
-      $('derivative-result').textContent='Unlock research to view finalized market observations.';
+      $('account-status').textContent=ownerSession?'Owner access · Read-only replay':'Owner sign-in required';
+      $('research-access').hidden=!needsToken;
+      if(ownerReplay)$('derivative-form').requestSubmit();
+      else $('derivative-result').textContent=needsToken
+        ?'Unlock research to view finalized market observations.'
+        :'Research access unavailable. Reload to verify your owner session.';
       document.querySelector('.skip').setAttribute('href','#derivatives');
       markSection(document.querySelector('.research-nav a[href="#derivatives"]'));
       if(location.hash&&['#derivatives','#method'].includes(location.hash))goTo(location.hash);
@@ -309,8 +320,8 @@ function markMarket(){
 function chooseMarket(value){
  $('derivative-market').value=value;
  markMarket();
- if(!replayWorkspace||researchToken)$('derivative-form').requestSubmit();
- else $('research-token').focus();
+ if(!replayWorkspace||ownerReplay||researchToken)$('derivative-form').requestSubmit();
+ else if(!$('research-access').hidden)$('research-token').focus();
 }
 mobileMarketPicker.addEventListener('change',()=>chooseMarket(mobileMarketPicker.value));
 for(const [value,label] of [['','Compare markets'],['SOL-PERP','SOL'],['BTC-PERP','BTC'],['ETH-PERP','ETH']]){
@@ -333,7 +344,7 @@ researchForm('derivative-form','derivative-result','/api/derivatives',()=>{
 },(out,data)=>{
  out.replaceChildren();
  modeLabel(out,data);
- if(replayWorkspace){
+ if(replayWorkspace&&!ownerReplay){
   $('research-access').hidden=true;
   $('account-status').textContent='Owner access · Research unlocked';
  }
@@ -445,7 +456,7 @@ function marketEvidence(market,receipts,history){
   return item;
  };
  for(const receipt of receipts)drawer.append(receiptCard(receipt));
- if(replayWorkspace){
+ if(replayWorkspace&&history){
   const archive=el('div',undefined,'market-archive');
   const list=el('div');
   const status=el('p');
@@ -497,6 +508,8 @@ function marketEvidence(market,receipts,history){
 function renderMarketOverview(out,report,coverage){
  const markets=report.markets.filter(m=>m.source==='velocity-onchain');
  if(!markets.length)return;
+ // The paginated data service reports its per-market limit with the aggregate.
+ const hasArchive=Number.isSafeInteger(coverage?.sampleLimitPerMarket)&&coverage.sampleLimitPerMarket>0;
  const overview=el('section',undefined,'observed-overview visual-market');
  const head=el('div',undefined,'market-overview-head');
  if(markets.length>1){
@@ -589,7 +602,10 @@ function renderMarketOverview(out,report,coverage){
    charts.append(button);
   }
   card.append(charts,plot,coverage);
-  if(receipts.length)card.append(...marketEvidence(name,receipts,{market:market.market,asOf:report.asOf,knowledgeAsOf:report.knowledgeAsOf}));
+  if(receipts.length){
+   const history=hasArchive?{market:market.market,asOf:report.asOf,knowledgeAsOf:report.knowledgeAsOf}:null;
+   card.append(...marketEvidence(name,receipts,history));
+  }
   buttons[0].click();
   grid.append(card);
  }

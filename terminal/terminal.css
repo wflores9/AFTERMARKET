@@ -1093,12 +1093,12 @@ footer{display:flex;justify-content:space-between;align-items:center;gap:var(--s
 .terminal-page kbd { height: auto; min-height: 20px; white-space: nowrap; }
 .pm-intro, .pm-product, .market-drawer[open] { animation: none; }
 .terminal-page[data-workspace-profile=derivatives-replay] main { padding-top: .75rem; }
-.terminal-page[data-workspace-profile=derivatives-replay] .membership:has(#research-lock:not([hidden])) {
+.terminal-page[data-workspace-profile=derivatives-replay] .membership:has(#research-access[hidden]) {
   display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .4rem;
   align-items: center; padding: 0; margin: 0 0 .65rem;
   border: 0; background: transparent;
 }
-.terminal-page[data-workspace-profile=derivatives-replay] .membership:has(#research-lock:not([hidden])) #account-status {
+.terminal-page[data-workspace-profile=derivatives-replay] .membership:has(#research-access[hidden]) #account-status {
   font: 550 .875rem/1.3 var(--font-sans); color: var(--reading-muted); margin: 0;
 }
 .terminal-page[data-workspace-profile=derivatives-replay] #research-lock {
@@ -1141,7 +1141,7 @@ footer{display:flex;justify-content:space-between;align-items:center;gap:var(--s
   .terminal-page[data-workspace-profile=derivatives-replay] :is(.sidebar .research-nav,.topbar .crumbs) { display: none; }
   .terminal-page[data-workspace-profile=derivatives-replay] .main-col > :is(main,footer) { grid-column: 1 / -1; }
   .terminal-page[data-workspace-profile=derivatives-replay] main { padding-top: .1rem; }
-  .terminal-page[data-workspace-profile=derivatives-replay] .membership:has(#research-lock:not([hidden])) { margin-bottom: .5rem; }
+  .terminal-page[data-workspace-profile=derivatives-replay] .membership:has(#research-access[hidden]) { margin-bottom: .5rem; }
   .terminal-page[data-workspace-profile=derivatives-replay] #derivatives .panel-head { margin: 0 0 .55rem; }
   .terminal-page[data-workspace-profile=derivatives-replay] #derivatives .panel-head > p { display: none; }
   .terminal-page[data-workspace-profile=derivatives-replay] #derivative-form {
@@ -1189,7 +1189,7 @@ footer{display:flex;justify-content:space-between;align-items:center;gap:var(--s
   .terminal-page[data-workspace-profile=derivatives-replay] :is(.sidebar .research-nav,.topbar .crumbs) { display: none; }
   .terminal-page[data-workspace-profile=derivatives-replay] .main-col > :is(main,footer) { grid-column: 1 / -1; }
   .terminal-page[data-workspace-profile=derivatives-replay] main { padding: .4rem 1rem 1.5rem; }
-  .terminal-page[data-workspace-profile=derivatives-replay] .membership:has(#research-lock:not([hidden])) {
+  .terminal-page[data-workspace-profile=derivatives-replay] .membership:has(#research-access[hidden]) {
     float: right; max-width: 48%; margin: 0 0 .3rem .8rem;
   }
   .terminal-page[data-workspace-profile=derivatives-replay] #derivatives .panel-head {
