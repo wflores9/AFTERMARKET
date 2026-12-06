@@ -1,4 +1,5 @@
 import {ownerAccess} from './access-jwt.mjs';
+import {buildCoverage} from './coverage.mjs';
 
 const headers={
   'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY',
@@ -29,6 +30,19 @@ export function observedWorker({checkOwner=ownerAccess()}={}){
     if(url.pathname==='/api/account')return json(200,{
       signedIn:true,ownerAccess:true,researchAccess:'owner',plan:'owner',accountAvailable:false,privateResearch:true,walletRead:false,workspace:'derivatives-replay'
     });
+    if(url.pathname==='/api/coverage'){
+      try{
+        if(!(await env.RESEARCH_LIMIT.limit({key:'aftermarket-owner'})).success)
+          return json(429,{error:'Research limit reached'});
+        const report=await buildCoverage({
+          fetchInternal:path=>env.RESEARCH_DATA.fetch(path)
+        });
+        return json(200,report);
+      }catch{return json(503,{state:'unavailable',error:'Evidence coverage unavailable'});}
+    }
+    if(['/api/atlas','/api/autopsy','/api/studio','/api/intelligence'].includes(url.pathname))
+      return json(503,{datasetMode:'unavailable',state:'no-observed-history',
+        error:'No licensed observed pool dataset has been connected'});
     if(url.pathname==='/api/derivatives'||url.pathname==='/api/derivatives/history'){
       try{
         if(!(await env.RESEARCH_LIMIT.limit({key:'aftermarket-owner'})).success)
