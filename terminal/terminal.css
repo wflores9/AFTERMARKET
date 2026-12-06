@@ -651,3 +651,17 @@ footer{display:flex;justify-content:space-between;align-items:center;gap:var(--s
 .market-change{display:grid;gap:.14rem;padding:.6rem .7rem;margin:.5rem 0;border-left:2px solid var(--forest);background:var(--surface)}
 .market-change strong{font:650 1.05rem var(--font-mono);font-variant-numeric:tabular-nums}
 .market-change small,.market-change span{font-size:.7rem;color:var(--ink);overflow-wrap:anywhere}
+
+/* Founder preview visual integration: presentation only; existing research controls retained. */
+:root[data-theme=dark]{--surface:#0b1014;--raised:#111a20;--sunken:#0e151a;--hover:#1a272e;--selected:#223b35;--rule:#2b3a42;--rule-soft:#223038;--rule-strong:#49616a;--ink:#e9eeef;--slate:#a8b8c0;--forest:#a4e7c9;--focus:#a4e7c9;--font-display:var(--font-sans)}
+:root[data-theme=dark] .terminal-page h1,:root[data-theme=dark] .terminal-page h2{font-weight:700;letter-spacing:-.055em}
+:root[data-theme=dark] .terminal-page .market-card{border-radius:14px;padding:1.15rem}
+:root[data-theme=dark] .terminal-page .market-metrics{background:#0e151a}
+:root[data-theme=dark] .terminal-page .market-metrics strong{font-size:clamp(1rem,1.8vw,1.5rem)}
+:root[data-theme=dark] .terminal-page .market-change{border-left-color:#a4e7c9;border-radius:0 8px 8px 0}
+:root[data-theme=dark] .terminal-page .chart-surface{background:#0b1014}
+:root[data-theme=dark] .terminal-page .brand-dot{color:#a4e7c9}
+.premium-site{--pm-bg:#0b1014;--pm-panel:#111a20;--pm-ink:#e9eeef;--pm-muted:#a8b8c0;--pm-accent:#a4e7c9;--pm-line:#304149}
+.pm-intro h1{font-family:system-ui,sans-serif;font-weight:800;letter-spacing:-.085em}
+.pm-hero{padding-block:clamp(3rem,7vw,7rem)}
+.pm-orbit{background:radial-gradient(ellipse at 78% 47%,#24463e 0%,#142229 27%,transparent 65%),repeating-linear-gradient(90deg,transparent 0 62px,#71978410 63px 64px)}
