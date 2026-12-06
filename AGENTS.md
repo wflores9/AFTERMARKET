@@ -100,6 +100,7 @@ Founder-approved, permanent. Apply across the entire AFTERMARKET platform: resea
 - **Linear** is the reference for workspace architecture and interaction design: persistent sectioned navigation, a command palette, keyboard-first operation, a detail inspector beside dense lists, restrained surfaces and immediate feedback.
 - **TradingView** is the reference for financial visualization and analytical experience: right-hand value scales, time and age axes, crosshair inspection with a live readout, last-value tags, candlestick and volume conventions and dense tabular data.
 - **Vercel** is the reference for premium product presentation and the website experience: a typographic hero, clear primary and secondary actions, hairline-bordered grids, generous whitespace and a structured footer.
+- **Stripe** is the reference for interactive product storytelling: concise narratives paired with responsive product previews and purposeful transitions.
 
 These are references for principles only. Preserve AFTERMARKET's original identity: the segmented-A mark, the RC 02 palette, editorial typography and research tone. Do not copy third-party branding, names, logos, fonts, icons, illustrations, proprietary assets or source code into the product, and do not name the references in served assets.
 

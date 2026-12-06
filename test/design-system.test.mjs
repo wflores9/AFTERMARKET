@@ -35,7 +35,7 @@ test('terminal script renders through DOM APIs without HTML injection or inline 
 
 test('served assets carry no third-party branding from design references',()=>{
   for(const [name,text] of Object.entries({...pages,css,js})){
-    assert.doesNotMatch(text,/linear\.app|tradingview|vercel|geist/i,name);
+    assert.doesNotMatch(text,/linear\.app|tradingview|vercel|geist|stripe/i,name);
     assert.doesNotMatch(text,/\bLinear\b/,name);
   }
 });
@@ -68,7 +68,7 @@ test('approved design direction is documented permanently',()=>{
   const agents=read('AGENTS.md'),spec=read('docs/design-system.md');
   assert.match(agents,/Product design direction/);
   assert.match(agents,/docs\/design-system\.md/);
-  for(const reference of ['Linear','TradingView','Vercel'])assert.ok(agents.includes(reference)&&spec.includes(reference),reference);
+  for(const reference of ['Linear','TradingView','Vercel','Stripe'])assert.ok(agents.includes(reference)&&spec.includes(reference),reference);
   assert.match(spec,/Do not copy third-party branding, proprietary assets or source code/);
 });
 

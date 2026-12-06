@@ -131,12 +131,13 @@ for(const [engine,type,launch] of engines){
             assert.equal(await candles.locator('rect.c-vol').count(),fixture.bars.length);
             assert.equal(await candles.locator('polyline,path:not(.c-ref)').count(),0);
             const ohlc=intel.locator('.chart',{has:page.getByRole('img',{name:/^Synthetic hourly candles/})});
-            await ohlc.locator('.chart-surface').focus();await page.keyboard.press('End');
+            await page.mouse.move(1,1);
+            await ohlc.locator('.chart-surface').press('End');
             const lastBar=fixture.bars.at(-1);
             const readout=await ohlc.locator('.chart-readout').textContent();
             assert.match(readout,/2026-11-29 23:00:00 UTC/);
             assert.ok(readout.includes('C $'+lastBar.close)&&readout.includes('O $'+lastBar.open),readout);
-            await page.keyboard.press('Home');
+            await ohlc.locator('.chart-surface').press('Home');
             assert.match(await ohlc.locator('.chart-readout').textContent(),/2026-11-29 00:00:00 UTC.*O \$100 .*C \$98\.75/);
             assert.ok(await intel.getByText('SYNTHETIC DATA — demonstration only',{exact:true}).isVisible());
             await capture('ohlcv',ohlc);
