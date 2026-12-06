@@ -3,6 +3,7 @@ const $=id=>document.getElementById(id);
 const el=(tag,value,cls)=>{const n=document.createElement(tag);if(value!==undefined)n.textContent=String(value);if(cls)n.className=cls;return n;};
 const percent=n=>typeof n==='number'&&Number.isFinite(n)?n.toLocaleString(undefined,{maximumFractionDigits:1})+'%':'—';
 let result=null,request=0,demo=null,researchToken=null,accessRevision=0;
+let replayWorkspace=false;
 const researchFetch=path=>fetch(path,{redirect:'error',cache:'no-store',
   headers:researchToken?{Authorization:'Bearer '+researchToken}:{}});
 const expirations=new Map();
@@ -98,6 +99,7 @@ function render(){
   if(result.searchMint&&!result.matches.length)$('matches').append(el('p','No matching pools in the observed dataset at this cutoff.'));
 }
 async function load(){
+  if(replayWorkspace)return;
   expireView('atlas');
   const id=++request;result=null;$('dataset-summary').hidden=true;$('dataset-summary').replaceChildren();$('age-profile').replaceChildren();render();$('evidence').replaceChildren(el('p','Evidence Desk','eyebrow'),el('h2','Inspect a measurement'),el('p','Select a matrix cell after loading a dataset.'));
   $('status').textContent='Loading research dataset…';$('scope').textContent='Discovered pools only';
@@ -115,10 +117,24 @@ async function load(){
 $('controls').addEventListener('submit',e=>{e.preventDefault();load();});
 $('measure').addEventListener('change',()=>{$('evidence').replaceChildren(el('p','Evidence Desk','eyebrow'),el('h2','Inspect a measurement'),el('p','Select a matrix cell.'));$('age-profile').replaceChildren();render();});
 $('cohort-filter').addEventListener('input',()=>{render();});
-load();
 
 async function accountStatus(){
   try{const r=await fetch('/api/account');if(!r.ok)throw Error();const a=await r.json();
+    if(a.workspace==='derivatives-replay'){
+      replayWorkspace=true;
+      document.body.dataset.workspaceProfile=a.workspace;
+      for(const id of ['atlas','dossier','autopsy','studio','liquidity','intelligence']){
+        $(id).hidden=true;
+        document.querySelector('.research-nav a[href="#'+id+'"]').hidden=true;
+      }
+      document.querySelector('.research-nav .nav-group').hidden=true;
+      $('edition-stamp').textContent='FINALIZED REPLAY';
+      $('account-status').textContent='Owner access · Read-only replay';
+      $('research-access').hidden=false;
+      markSection(document.querySelector('.research-nav a[href="#derivatives"]'));
+      if(location.hash&&['#derivatives','#method'].includes(location.hash))goTo(location.hash);
+      return;
+    }
     $('account-status').textContent=a.signedIn?'Signed in · '+a.plan+' · Free beta':'Guest researcher · Free beta';
     $('research-access').hidden=!a.privateResearch;
     $('wallet-research').hidden=a.walletRead!==true;
@@ -132,7 +148,7 @@ $('sign-in').addEventListener('submit',async e=>{
   catch{$('account-status').textContent='Sign-in unavailable';}
 });
 $('sign-out').addEventListener('click',async()=>{try{researchToken=null;$('research-lock').hidden=true;clearPrivateViews();const r=await fetch('/api/account/sign-out',{method:'POST'});if(!r.ok)throw Error();await accountStatus();load();}catch{$('account-status').textContent='Sign-out unavailable';}});
-accountStatus();
+accountStatus().then(load);
 
 function researchForm(form,output,path,params,show){
   let seq=0;
@@ -679,11 +695,11 @@ function goTo(hash){
 }
 function submitForm(hash,form){return ()=>{goTo(hash);$(form).requestSubmit();};}
 function paletteCommands(){
-  const list=sectionLinks.map(a=>({label:linkLabel(a),index:a.querySelector('.nav-index')?.textContent??'',kind:'Section',run:()=>goTo(a.getAttribute('href'))}));
-  list.push({label:'Run Atlas research',kind:'Action',run:submitForm('#atlas','controls')},
+  const list=sectionLinks.filter(a=>!a.hidden).map(a=>({label:linkLabel(a),index:a.querySelector('.nav-index')?.textContent??'',kind:'Section',run:()=>goTo(a.getAttribute('href'))}));
+  if(!replayWorkspace)list.push({label:'Run Atlas research',kind:'Action',run:submitForm('#atlas','controls')},
     {label:'Find a cohort in the lifecycle matrix',kind:'Action',run:()=>{goTo('#atlas');$('cohort-filter').focus();}},
-    {label:'Run intelligence',kind:'Action',run:submitForm('#intelligence','intel-form')},
-    {label:'Read derivatives',kind:'Action',run:submitForm('#derivatives','derivative-form')});
+    {label:'Run intelligence',kind:'Action',run:submitForm('#intelligence','intel-form')});
+  list.push({label:'Read derivatives',kind:'Action',run:submitForm('#derivatives','derivative-form')});
   for(const label of ['SOL-PERP','BTC-PERP','ETH-PERP']){
     list.push({label,kind:'Market',run:()=>{
       goTo('#derivatives');
@@ -775,7 +791,7 @@ function workspacePreference(name,value){
  }catch{}
 }
 function applyWorkspacePreferences(){
- const dark=workspacePreference('theme')==='dark';
+ const dark=workspacePreference('theme')!=='light';
  const collapsed=workspacePreference('sidebar')==='collapsed';
  document.documentElement.dataset.theme=dark?'dark':'light';
  document.body.dataset.workspaceSidebar=collapsed?'collapsed':'expanded';

@@ -151,13 +151,13 @@ for(const [engine,type,launch] of engines){
             t.diagnostic(engine+' '+device+' terminal text nodes contrast-checked '+terminal.checked);
             assert.deepEqual(terminal.issues,[]);
             if(device==='desktop'){
-              await page.getByRole('button',{name:'Switch to dark mode'}).click();
-              assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+              await page.getByRole('button',{name:'Switch to light mode'}).click();
+              assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
               await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
               const dark=await page.evaluate(audit);
-              t.diagnostic(engine+' dark workspace text nodes contrast-checked '+dark.checked);
+              t.diagnostic(engine+' light workspace text nodes contrast-checked '+dark.checked);
               assert.deepEqual(dark.issues,[]);
-              await page.getByRole('button',{name:'Switch to light mode'}).click();
+              await page.getByRole('button',{name:'Switch to dark mode'}).click();
             }
             // Keyboard: skip link is first in the tab order and visibly focused.
             await page.goto(origin);

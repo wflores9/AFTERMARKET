@@ -28,13 +28,19 @@
     <div class="pm-product" id="workspace">
       <fieldset class="pm-console">
         <legend class="pm-sr">Choose a research workflow</legend>
-        <div class="pm-console-head"><span><i></i> AFTERMARKET / WORKSPACE PREVIEW</span><span>WORKFLOW DIAGRAM</span></div>
+        <div class="pm-console-head"><span><i></i> AFTERMARKET / WORKSPACE PREVIEW</span><span>DERIVATIVES WORKSPACE</span></div>
         <input class="pm-choice" type="radio" name="workflow" id="pm-market" checked>
         <input class="pm-choice" type="radio" name="workflow" id="pm-replay">
         <input class="pm-choice" type="radio" name="workflow" id="pm-proof">
         <div class="pm-modes"><label for="pm-market">Markets</label><label for="pm-replay">Replay</label><label for="pm-proof">Evidence</label></div>
         <div class="pm-stage pm-market">
           <p class="pm-kicker">DERIVATIVES</p><h2>Market structure</h2>
+          <div class="pm-market-preview" aria-label="Terminal preview with private values hidden">
+            <header><strong>SOL-PERP</strong><span>FINALIZED REPLAY</span></header>
+            <div class="pm-preview-metrics"><span>Protocol funding<b>—</b></span><span>Open interest<b>—</b></span><span>Last fill<b>—</b></span></div>
+            <div class="pm-chart-preview"><i></i><i></i><i></i><span>Open the terminal to inspect observations</span></div>
+            <footer>Source receipts <span>Observation cutoff · Knowledge cutoff</span></footer>
+          </div>
           <div class="pm-grid"><div><b>SOL-PERP</b><span>Funding</span></div><div><b>BTC-PERP</b><span>Open interest</span></div><div><b>ETH-PERP</b><span>Last fill</span></div></div>
           <a href="/#derivatives">Explore derivatives →</a>
         </div>
@@ -48,7 +54,7 @@
           <div class="pm-grid"><div><b>Source</b><span>Protocol and units</span></div><div><b>Finality</b><span>Settlement state</span></div><div><b>Coverage</b><span>What’s unavailable</span></div></div>
           <a href="/#method">Inspect methodology →</a>
         </div>
-        <div class="pm-console-foot"><span></span> Workflow diagram. Market values are shown in the protected workspace.</div>
+        <div class="pm-console-foot"><span></span> Terminal preview. Market values are shown in the protected workspace.</div>
       </fieldset>
     </div>
   </section>

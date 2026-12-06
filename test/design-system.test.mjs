@@ -74,7 +74,7 @@ test('approved design direction is documented permanently',()=>{
 
 test('product page keeps disclosures within the presentation system',()=>{
   const html=pages.about;
-  assert.match(html,/Workflow diagram\. Market values are shown in the protected workspace\./);
+  assert.match(html,/Terminal preview\. Market values are shown in the protected workspace\./);
   assert.match(html,/<legend[^>]*>Choose a research workflow<\/legend>/);
   assert.doesNotMatch(html.slice(html.indexOf('class="pm-console"'),html.indexOf('class="pm-console-foot"')),/\d+(?:\.\d+)?%|\$\d/);
 });
