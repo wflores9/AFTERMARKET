@@ -109,6 +109,7 @@ test('local Chromium synthetic terminal',async t=>{
               await capture('#derivatives',name.toLowerCase().replaceAll(' ','-'));
             }
           }
+          await page.locator('#market-filters > summary').click();
           await page.locator('#derivative-asof').fill('2026-11-30T23:56');
           await page.getByRole('button',{name:'Read derivatives'}).click();
           await derivatives.getByText('Unavailable for these cutoffs and market scope.',{exact:true}).waitFor();

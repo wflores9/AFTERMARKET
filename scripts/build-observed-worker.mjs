@@ -7,7 +7,7 @@ export async function buildObserved(output){
   await mkdir(output,{recursive:true,mode:0o700});
   const assets=join(output,'assets');
   await mkdir(assets,{mode:0o700});
-  const names=['about.html','brand-mark-reversed.svg','brand-mark.svg','favicon.svg','index.html','terminal.css','terminal.js'];
+  const names=['about.html','brand-mark-reversed.svg','brand-mark.svg','favicon.svg','index.html','terminal.css','terminal.js','workspace-preview.webp'];
   for(const name of names)await copyFile('terminal/'+name,join(assets,name));
   for(const name of ['worker','data']){
     const bundle=await rolldown({input:'edge/observed/'+name+'.mjs',platform:'neutral',external:['node:crypto']});

@@ -23,6 +23,7 @@ test('owner assets retain their bytes and render despite generic upload metadata
   const routes = [
     ['/?utm_source=access','index.html','text/html; charset=utf-8'],
     ['/about','about.html','text/html; charset=utf-8'],
+    ['/workspace-preview.webp','workspace-preview.webp','image/webp'],
     ['/terminal.css','terminal.css','text/css; charset=utf-8'],
     ['/terminal.js','terminal.js','text/javascript; charset=utf-8'],
     ...['brand-mark.svg','brand-mark-reversed.svg','favicon.svg'].map(name =>

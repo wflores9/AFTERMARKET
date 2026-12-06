@@ -570,3 +570,58 @@ footer{display:flex;justify-content:space-between;align-items:center;gap:var(--s
 .pm-chart-preview span{z-index:1;background:#0e1713;padding:.35rem .55rem;text-align:center}
 .pm-market-preview>footer,.pm-market-preview>footer span{color:var(--pm-muted)}
 .pm-market-preview>footer span{font-size:.64rem;text-align:right}
+
+/* Generated using AppDeploy UI skill */
+.pm-workspace-image{display:block;width:100%;height:auto;min-height:100px;object-fit:contain;background:#101915}
+.pm-image-label{margin:0;padding:.48rem .7rem;color:var(--pm-muted);font:600 .66rem/1.5 ui-monospace,monospace}
+#derivative-form{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
+.market-selector,.market-chart-tabs{display:flex;gap:4px;flex-wrap:wrap}
+.market-selector button,.market-chart-tabs button{background:var(--raised);color:var(--ink);border:1px solid var(--rule);border-radius:7px}
+.market-selector button[aria-pressed=true],.market-chart-tabs button[aria-pressed=true]{background:var(--selected);border-color:var(--rule-strong);color:var(--ink)}
+.market-filters{flex:1 1 12rem;padding:.4rem .55rem;color:var(--ink)}
+.market-filters summary{cursor:pointer}
+.market-filters>div{display:flex;gap:.6rem;flex-wrap:wrap;padding-top:.65rem}
+.market-filters label{min-width:min(100%,160px)}
+.market-overview-head,.market-card-head{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;flex-wrap:wrap}
+.visual-market{background:var(--surface);padding:0;border:0}
+.market-overview-head{padding:.7rem 0}
+.market-status{display:inline-flex;border:1px solid var(--rule);border-radius:4px;padding:.2rem .4rem;color:var(--ink);font:600 .7rem/1.3 var(--font-mono)}
+.market-overview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:.8rem}
+.market-overview-grid .market-card{margin:0;padding:.85rem;background:var(--raised);border:1px solid var(--rule);border-radius:12px;min-width:0;box-shadow:0 12px 30px #0001}
+.market-card-head h4{font:700 .93rem/1.4 var(--font-mono)}
+.market-card .research-metrics{margin:.7rem 0}
+.market-card .research-metric{min-width:0}
+.market-card .research-metric strong{font:650 clamp(.91rem,1.15vw,1.13rem)/1.33 var(--font-mono);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.market-card .research-metric small{font-size:.66rem}
+.market-chart-tabs button{font-size:.72rem;height:30px;padding:0 .45rem}
+.market-plot{margin-top:.45rem;min-width:0}
+.market-plot figure{margin:.45rem 0}
+.market-plot figcaption{font-size:.67rem}
+.market-empty{display:grid;place-content:center;min-height:140px;padding:1rem;border:1px dashed var(--rule);border-radius:8px;text-align:center;color:var(--slate)}
+.market-coverage{list-style:none;margin:.7rem 0;padding:0;display:grid;gap:2px}
+.market-coverage li{display:flex;justify-content:space-between;gap:.25rem;background:var(--surface);border-left:3px solid var(--rule-strong);padding:.4rem .48rem;font-size:.7rem}
+.market-coverage li[data-available=true]{border-left-color:var(--forest)}
+.market-coverage strong{text-align:right}
+.market-drawer{position:fixed;inset:0 0 0 auto;margin:0;width:min(100%,440px);max-height:100dvh;height:100%;padding:1.25rem;border:1px solid var(--rule);background:var(--raised);color:var(--ink);overflow:auto}
+.market-drawer::backdrop{background:#050b08b5}
+.market-drawer[open]{animation:market-reveal .2s ease-out both}
+@keyframes market-reveal{from{transform:translateX(18px);opacity:.5}to{transform:none;opacity:1}}
+.market-drawer h2{margin:.9rem 0}
+.market-drawer article{border-top:1px solid var(--rule);padding:.7rem 0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.terminal-page[data-workspace-profile=derivatives-replay] .skip{display:block}
+.terminal-page[data-workspace-profile=derivatives-replay] .membership{padding:.5rem .75rem;gap:.65rem}
+.terminal-page[data-workspace-profile=derivatives-replay] .membership .eyebrow{display:none}
+.terminal-page[data-workspace-profile=derivatives-replay] #research-access{gap:.45rem}
+.terminal-page[data-workspace-profile=derivatives-replay] #research-token{height:32px}
+@media(max-width:600px){
+ .market-overview-grid{grid-template-columns:1fr}
+ .market-card .research-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .market-card .research-metric{padding:.45rem .35rem}
+ .market-card .research-metric strong{font-size:.82rem}
+ .market-measures{overflow:visible}
+ .market-measures table,.market-measures tbody,.market-measures tr,.market-measures td{display:block;min-width:0;width:100%}
+ .market-measures thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .market-measures tr{border:1px solid var(--rule);border-radius:8px;margin:.55rem 0;padding:.35rem;background:var(--raised)}
+ .market-measures td{display:grid;grid-template-columns:6rem minmax(0,1fr);gap:.3rem;padding:.28rem;font-size:.75rem;overflow-wrap:anywhere;border:0}
+ .market-measures td::before{content:attr(data-label);font-weight:650;color:var(--ink)}
+}

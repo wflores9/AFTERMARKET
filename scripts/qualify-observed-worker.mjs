@@ -179,7 +179,7 @@ try{
     await assertStatus(path,404);
   }
   const forbidden=/sourceMappingURL|AM_HELIUS_RPC_KEY|function (?:dislocationReport|collectVelocityMarket)|BEGIN PRIVATE KEY/;
-  for(const path of ['/','/about','/terminal.css','/terminal.js','/favicon.svg','/brand-mark.svg','/brand-mark-reversed.svg']){
+  for(const path of ['/','/about','/terminal.css','/terminal.js','/favicon.svg','/brand-mark.svg','/brand-mark-reversed.svg','/workspace-preview.webp']){
     const r=await request(path);
     assert.equal(r.status,200,path);
     assert.match(r.headers.get('Cache-Control'),/no-store/);
@@ -241,6 +241,7 @@ try{
     await page.locator('#research-token').fill(operator);
     await page.getByRole('button',{name:'Unlock research'}).click();
     const out=page.locator('#derivative-result');
+    await page.locator('#market-filters > summary').click();
     for(const asset of ['SOL','BTC','ETH']){
       await page.locator('#derivative-market').fill(asset+'-PERP');
       await page.getByRole('button',{name:'Read derivatives'}).click();

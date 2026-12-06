@@ -46,7 +46,8 @@ $('research-access').addEventListener('submit',event=>{
   researchToken=$('research-token').value;
   $('research-token').value='';
   $('research-lock').hidden=false;
-  load();
+  if(replayWorkspace) $('derivative-form').requestSubmit();
+  else load();
 });
 $('research-lock').addEventListener('click',()=>{
   researchToken=null;
@@ -131,6 +132,8 @@ async function accountStatus(){
       $('edition-stamp').textContent='FINALIZED REPLAY';
       $('account-status').textContent='Owner access · Read-only replay';
       $('research-access').hidden=false;
+      $('derivative-result').textContent='Unlock research to view finalized market observations.';
+      document.querySelector('.skip').setAttribute('href','#derivatives');
       markSection(document.querySelector('.research-nav a[href="#derivatives"]'));
       if(location.hash&&['#derivatives','#method'].includes(location.hash))goTo(location.hash);
       return;
@@ -281,7 +284,27 @@ $('demo-example').addEventListener('click',()=>{if(demo){$('intel-pool').value=d
 $('intel-download').addEventListener('click',()=>{if(!intelReport||intelReport.datasetMode!=='synthetic-demo')return;const url=URL.createObjectURL(new Blob([JSON.stringify(intelReport,null,2)+'\n'],{type:'application/json'}));const a=el('a');a.href=url;a.download='aftermarket-synthetic-research.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
 
 
+const marketPicker=$('market-selector');
+const marketOptions=new Map();
+function markMarket(){
+ const selected=$('derivative-market').value.trim().toUpperCase();
+ for(const [market,button] of marketOptions)button.setAttribute('aria-pressed',String(market===selected));
+}
+for(const [value,label] of [['','Compare markets'],['SOL-PERP','SOL'],['BTC-PERP','BTC'],['ETH-PERP','ETH']]){
+ const button=el('button',label);
+ button.type='button';
+ button.addEventListener('click',()=>{
+  $('derivative-market').value=value;
+  markMarket();
+  if(!replayWorkspace||researchToken)$('derivative-form').requestSubmit();
+  else $('research-token').focus();
+ });
+ marketOptions.set(value,button);
+ marketPicker.append(button);
+}
+markMarket();
 researchForm('derivative-form','derivative-result','/api/derivatives',()=>{
+ markMarket();
  const query={};
  const market=$('derivative-market').value.trim(),known=$('derivative-knowledge').value,asOf=$('derivative-asof').value;
  if(asOf)query.asOf=new Date(asOf+'Z').toISOString();
@@ -294,30 +317,110 @@ researchForm('derivative-form','derivative-result','/api/derivatives',()=>{
  modeLabel(out,data);
  if(data.datasetMode==='observed')renderMarketOverview(out,data.dislocation);
  renderDislocation(out,data.dislocation);
+ if(replayWorkspace)return;
  for(const market of data.markets){
   out.append(el('h3',(market.source==='velocity-onchain'?market.asset+'-PERP':market.market)+' · '+market.kind),
    el('p',market.source+' · '+market.state+' · '+market.observedAt+' · Known '+market.knownAt));
  }
 });
 
+function observationText(metric){
+ const digits=metric.value.replace(/^-/, '').padStart(metric.scale+1,'0');
+ const sign=metric.value.startsWith('-')?'-':'';
+ if(!metric.scale)return sign+digits;
+ const integer=digits.slice(0,-metric.scale);
+ const decimal=digits.slice(-metric.scale).replace(/0+$/,'');
+ return sign+integer+(decimal?'.'+decimal:'');
+}
+
+function marketHistory(receipts,metric){
+ const readings=new Map(),ambiguous=new Set();
+ for(const receipt of receipts){
+  const reading=receipt.metrics[metric];
+  const at=metric==='funding'?receipt.fundingAt:receipt.observedAt;
+  if(!reading||!at)continue;
+  const value=observationText(reading);
+  const prior=readings.get(at);
+  if(prior&&(prior.value!==value||prior.unit!==reading.unit))ambiguous.add(at);
+  readings.set(at,{value,unit:reading.unit,at,state:'historical',verification:'finalized account'});
+ }
+ return [...readings.values()].filter(p=>!ambiguous.has(p.at)).sort((a,b)=>a.at.localeCompare(b.at));
+}
+
+function marketEvidence(market,receipts){
+ const drawer=el('dialog',undefined,'market-drawer');
+ const title=el('h2',market+' evidence');
+ title.id='market-evidence-'+market;
+ drawer.setAttribute('aria-labelledby',title.id);
+ const close=el('button','Close','ghost');
+ close.type='button';
+ close.addEventListener('click',()=>drawer.close());
+ drawer.append(close,title);
+ for(const receipt of receipts){
+  const item=el('article');
+  item.append(el('h3','Finalized slot '+receipt.slot),el('p','Observed '+receipt.observedAt),
+   el('p','Known '+receipt.knownAt),el('p',receipt.source+' · '+receipt.finality),el('code',receipt.receiptDigest,'fingerprint'));
+  drawer.append(item);
+ }
+ const trigger=el('button','Inspect evidence','ghost');
+ trigger.type='button';
+ trigger.addEventListener('click',()=>drawer.showModal());
+ return [trigger,drawer];
+}
+
 function renderMarketOverview(out,report){
  const markets=report.markets.filter(m=>m.source==='velocity-onchain');
  if(!markets.length)return;
- const overview=el('section',undefined,'observed-overview');
- overview.append(el('p','OBSERVED SOLANA RESEARCH · Finalized snapshots','eyebrow'));
+ const overview=el('section',undefined,'observed-overview visual-market');
+ const head=el('div',undefined,'market-overview-head');
+ head.append(el('h3',markets.length===1?markets[0].asset+'-PERP':'Market comparison'),
+  el('span','Finalized replay','market-status'));
+ overview.append(head);
+ const grid=el('div',undefined,'market-overview-grid');
  for(const market of markets){
   const depth=market.views.depth;
   const funding=market.views.funding?.metrics.protocolFunding;
-  const readable=reading=>reading?.value==null?'Unavailable':reading.value+' '+reading.unit+
-    (reading.state==='stale'?' · stale':'');
-  const card=el('article');
-  card.append(el('h3',market.asset+'-PERP overview'),metricGrid([
+  const name=market.asset+'-PERP';
+  const receipts=report.evidence.filter(r=>r.source===market.source&&r.market===market.market);
+  const readable=reading=>reading?.value==null?'Unavailable':reading.value+' '+reading.unit;
+  const card=el('article',undefined,'market-card');
+  const title=el('div',undefined,'market-card-head');
+  title.append(el('h4',name+' overview'),el('span',String(receipts.length)+' finalized '+(receipts.length===1?'receipt':'receipts'),'market-status'));
+  card.append(title,metricGrid([
     ['Protocol funding',readable(funding)],['Open interest',readable(depth?.metrics.openInterest)],
-    ['Last fill (account field)',readable(depth?.metrics.lastFill)],
-    ['Available snapshots',String(depth?.series.length??0)]
+    ['Last fill',readable(depth?.metrics.lastFill)]
   ]));
-  overview.append(card);
+  const coverage=el('ul',undefined,'market-coverage');
+  for(const [label,reading] of [['Funding',funding],['Open interest',depth?.metrics.openInterest],['Resting liquidity',depth?.metrics.latest]]){
+   const state=reading?.value==null?'Unavailable':reading.state==='stale'?'Stale at cutoff':'Observed at cutoff';
+   const item=el('li');
+   item.dataset.available=String(reading?.value!=null);
+   item.append(el('span',label),el('strong',state));
+   coverage.append(item);
+  }
+  const charts=el('div',undefined,'market-chart-tabs');
+  charts.setAttribute('role','group');
+  charts.setAttribute('aria-label',name+' historical measure');
+  const plot=el('div',undefined,'market-plot');
+  const buttons=[];
+  for(const [metric,label] of [['openInterest','Open interest'],['funding','Funding'],['lastFill','Last fill'],['liquidity','Liquidity']]){
+   const button=el('button',label);
+   button.type='button';
+   button.setAttribute('aria-pressed','false');
+   button.addEventListener('click',()=>{
+    for(const other of buttons)other.setAttribute('aria-pressed',String(other===button));
+    const points=metric==='openInterest'?(depth?.series??[]):marketHistory(receipts,metric);
+    plot.replaceChildren(points.length?observationChart(points,label):el('p','No eligible '+label.toLowerCase()+' snapshots in this replay.','market-empty'));
+   });
+   buttons.push(button);
+   charts.append(button);
+  }
+  card.append(charts,plot,coverage);
+  if(receipts.length)card.append(...marketEvidence(name,receipts));
+  buttons[0].click();
+  grid.append(card);
  }
+ overview.append(grid);
  out.append(overview);
 }
 
@@ -331,7 +434,7 @@ const measureLabels={
 
 function observationChart(points,label){
  const values=points.map(p=>Number(p.value)).filter(Number.isFinite);
- const figure=chart({label,aria:label+' sampled observations chart. Values available in the table below.',
+ const figure=chart({label,aria:label+' sampled observations chart. Exact values are available in the chart readout.',
   points:points.filter(p=>Number.isFinite(Number(p.value))).map(p=>({x:Date.parse(p.at),y:Number(p.value),text:String(p.value)+' '+p.unit,stale:p.state==='stale',detail:p.state+' / '+p.verification})),
   yFormat:v=>formatTick(v),
   caption:points.length+(points.length===1?' sampled point · ':' sampled points · ')+points[0].unit+
@@ -366,7 +469,9 @@ function renderDislocation(out,report){
  function show(key){
   for(const [name,button] of buttons)button.setAttribute('aria-pressed',String(name===key));
   const [name,method]=report.methods[key];
-  panel.replaceChildren(el('h3',name),el('p',method));
+  const methodology=el('details',undefined,'dislocation-evidence');
+  methodology.append(el('summary','Method and assumptions'),el('p',method));
+  panel.replaceChildren(el('h3',name),methodology);
   const markets=report.markets.filter(m=>m.views[key]);
   if(!markets.length)panel.append(el('p','Unavailable for these cutoffs and market scope.'));
   for(const market of markets){
@@ -379,7 +484,13 @@ function renderDislocation(out,report){
    for(const row of [...(view.comparisons??[]),...(view.scenarios??[])]){
     rows.push([row.peer??row.assumption+' '+row.shock,row.value,row.unit,row.state+' / '+row.verification,row.at]);
    }
-   if(rows.length)card.append(researchTable(['Measure','Value','Units','Evidence','Observed UTC'],rows));
+   if(rows.length){
+    const columns=['Measure','Value','Units','Evidence','Observed UTC'];
+    const table=researchTable(columns,rows);
+    table.classList.add('market-measures');
+    for(const tr of table.querySelectorAll('tbody tr'))for(const [i,td] of [...tr.cells].entries())td.dataset.label=columns[i];
+    card.append(table);
+   }
    if(view.series.length){
     card.append(observationChart(view.series,name));
     const history=el('details',undefined,'dislocation-evidence');

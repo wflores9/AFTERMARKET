@@ -16,6 +16,7 @@ const assets=new Map([
   ['/brand-mark.svg',['/brand-mark.svg','image/svg+xml']],
   ['/brand-mark-reversed.svg',['/brand-mark-reversed.svg','image/svg+xml']],
   ['/favicon.svg',['/favicon.svg','image/svg+xml']],
+  ['/workspace-preview.webp',['/workspace-preview.webp','image/webp']],
   ['/terminal.css',['/terminal.css','text/css; charset=utf-8']],
   ['/terminal.js',['/terminal.js','text/javascript; charset=utf-8']]
 ]);

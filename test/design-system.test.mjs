@@ -82,7 +82,7 @@ test('product page keeps disclosures within the presentation system',()=>{
 test('public asset directory matches the server allowlists exactly',async()=>{
   const {readdirSync}=await import('node:fs');
   const published=readdirSync(new URL('../terminal/',import.meta.url)).sort();
-  assert.deepEqual(published,['about.html','brand-mark-reversed.svg','brand-mark.svg','favicon.svg','index.html','terminal.css','terminal.js']);
+  assert.deepEqual(published,['about.html','brand-mark-reversed.svg','brand-mark.svg','favicon.svg','index.html','terminal.css','terminal.js','workspace-preview.webp']);
   const worker=read('edge/worker.mjs'),local=read('src/terminal.mjs');
   for(const file of published){
     const path='/'+(file==='index.html'?'':file==='about.html'?'about':file);

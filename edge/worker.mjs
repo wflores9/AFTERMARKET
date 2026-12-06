@@ -52,7 +52,7 @@ export function edgeHandler({load=liveHistories,clock=Date.now}={}){
         return json(200,response);}
       catch{return json(503,{error:'Research service unavailable'});}
     }
-    if(!['/','/about','/brand-mark.svg','/brand-mark-reversed.svg','/favicon.svg','/terminal.css','/terminal.js'].includes(url.pathname))return json(404,{error:'not found'});
+    if(!['/','/about','/brand-mark.svg','/brand-mark-reversed.svg','/favicon.svg','/terminal.css','/terminal.js','/workspace-preview.webp'].includes(url.pathname))return json(404,{error:'not found'});
     if(!env.ASSETS)return json(503,{error:'Assets unavailable'});
     const assetRequest=url.pathname==='/about'?new Request(new URL('/about.html',request.url),{method:'GET'}):request;
     const r=await env.ASSETS.fetch(assetRequest);
