@@ -74,9 +74,9 @@ test('approved design direction is documented permanently',()=>{
 
 test('product page keeps disclosures within the presentation system',()=>{
   const html=pages.about;
-  assert.match(html,/Illustrative layout\. No market values are shown on this page\./);
-  assert.match(html,/aria-label="Schematic of the research workspace[^"]*no market data\."/);
-  assert.doesNotMatch(html.slice(html.indexOf('class="window"'),html.indexOf('window-caption')),/\d+(?:\.\d+)?%|\$\d/);
+  assert.match(html,/Workflow diagram\. Market values are shown in the protected workspace\./);
+  assert.match(html,/<legend[^>]*>Choose a research workflow<\/legend>/);
+  assert.doesNotMatch(html.slice(html.indexOf('class="pm-console"'),html.indexOf('class="pm-console-foot"')),/\d+(?:\.\d+)?%|\$\d/);
 });
 
 test('public asset directory matches the server allowlists exactly',async()=>{
