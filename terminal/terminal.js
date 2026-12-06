@@ -331,7 +331,7 @@ researchForm('derivative-form','derivative-result','/api/derivatives',()=>{
   $('research-access').hidden=true;
   $('account-status').textContent='Owner access · Research unlocked';
  }
- if(data.datasetMode==='observed')renderMarketOverview(out,data.dislocation);
+ if(data.datasetMode==='observed')renderMarketOverview(out,data.dislocation,data.coverage);
  if(replayWorkspace){
   const views=el('details',undefined,'market-analysis');
   views.append(el('summary','Analytical views'));
@@ -369,7 +369,7 @@ function marketHistory(receipts,metric){
  return [...readings.values()].filter(p=>!ambiguous.has(p.at)).sort((a,b)=>a.at.localeCompare(b.at));
 }
 
-function marketEvidence(market,receipts){
+function marketEvidence(market,receipts,history){
  const drawer=el('dialog',undefined,'market-drawer');
  const title=el('h2',market+' evidence');
  title.id='market-evidence-'+market;
@@ -378,11 +378,55 @@ function marketEvidence(market,receipts){
  close.type='button';
  close.addEventListener('click',()=>drawer.close());
  drawer.append(close,title);
- for(const receipt of receipts){
+ const receiptCard=receipt=>{
   const item=el('article');
   item.append(el('h3','Finalized slot '+receipt.slot),el('p','Observed '+receipt.observedAt),
    el('p','Known '+receipt.knownAt),el('p',receipt.source+' · '+receipt.finality),el('code',receipt.receiptDigest,'fingerprint'));
-  drawer.append(item);
+  return item;
+ };
+ for(const receipt of receipts)drawer.append(receiptCard(receipt));
+ if(replayWorkspace){
+  const archive=el('div',undefined,'market-archive');
+  const list=el('div');
+  const status=el('p');
+  status.setAttribute('role','status');
+  const browse=el('button','Browse historical receipts','ghost');
+  browse.type='button';
+  let next=null,deadline=Infinity,expiry,drawerVisit=0;
+  drawer.addEventListener('close',()=>{
+   drawerVisit++;
+   clearTimeout(expiry);
+   next=null;deadline=Infinity;list.replaceChildren();status.textContent='';
+   browse.textContent='Browse historical receipts';browse.disabled=false;
+  });
+  browse.addEventListener('click',async()=>{
+   const revision=accessRevision,visit=drawerVisit;
+   const query=new URLSearchParams(history);
+   if(next){query.set('beforeAt',next.observedAt);query.set('beforeRecord',next.record);}
+   browse.disabled=true;
+   status.textContent='Loading historical receipts…';
+   try{
+    const response=await researchFetch('/api/derivatives/history?'+query);
+    if(!response.ok)throw Error();
+    const page=await response.json();
+    if(revision!==accessRevision||visit!==drawerVisit||!drawer.isConnected||!drawer.open)return;
+    deadline=Math.min(deadline,Date.parse(page.validUntil));
+    if(!Number.isFinite(deadline)||deadline<=Date.now())throw Error();
+    clearTimeout(expiry);
+    expiry=setTimeout(()=>{list.replaceChildren();next=null;deadline=Infinity;status.textContent='Historical receipt display expired.';browse.disabled=false;},deadline-Date.now());
+    list.append(...page.rows.map(receiptCard));
+    next=page.next;
+    status.textContent=next?'More receipts are available.':'End of eligible history.';
+    browse.textContent='Load older receipts';
+    browse.disabled=!next;
+   }catch{
+    if(revision!==accessRevision||visit!==drawerVisit||!drawer.isConnected||!drawer.open)return;
+    status.textContent='Historical receipts unavailable.';
+    browse.disabled=false;
+   }
+  });
+  archive.append(browse,status,list);
+  drawer.append(archive);
  }
  const trigger=el('button','Inspect evidence','ghost');
  trigger.type='button';
@@ -390,7 +434,7 @@ function marketEvidence(market,receipts){
  return [trigger,drawer];
 }
 
-function renderMarketOverview(out,report){
+function renderMarketOverview(out,report,coverage){
  const markets=report.markets.filter(m=>m.source==='velocity-onchain');
  if(!markets.length)return;
  const overview=el('section',undefined,'observed-overview visual-market');
@@ -398,6 +442,9 @@ function renderMarketOverview(out,report){
  head.append(el('h3',markets.length===1?markets[0].asset+'-PERP':'Market comparison'),
   el('span','Finalized replay','market-status'));
  overview.append(head);
+ if(coverage?.truncatedMarkets.length)overview.append(el('p',
+  'Research uses the latest '+coverage.sampleLimitPerMarket+' eligible observations per market. Older observations remain in market history.',
+  'market-view-coverage'));
  const grid=el('div',undefined,'market-overview-grid');
  grid.dataset.comparison=String(markets.length>1);
  for(const market of markets){
@@ -418,6 +465,14 @@ function renderMarketOverview(out,report){
    metrics.append(pair);
   }
   card.append(title,metrics);
+  const change=depth?.metrics.openInterestChange;
+  if(change?.value!=null){
+   const observations=receipts.filter(r=>change.sources.includes(r.receiptDigest));
+   const summary=el('p',undefined,'market-change');
+   summary.append(el('small','Open interest change between samples'),el('strong',change.value+' '+change.unit));
+   if(observations.length===2)summary.append(el('span',observations[0].observedAt+' → '+observations[1].observedAt));
+   card.append(summary);
+  }
   const coverage=el('ul',undefined,'market-coverage');
   for(const [label,reading] of [['Funding',funding],['Open interest',depth?.metrics.openInterest],['Resting liquidity',depth?.metrics.latest]]){
    const state=reading?.value==null?'Unavailable':reading.state==='stale'?'Stale at cutoff':'Observed at cutoff';
@@ -444,7 +499,7 @@ function renderMarketOverview(out,report){
    charts.append(button);
   }
   card.append(charts,plot,coverage);
-  if(receipts.length)card.append(...marketEvidence(name,receipts));
+  if(receipts.length)card.append(...marketEvidence(name,receipts,{market:market.market,asOf:report.asOf,knowledgeAsOf:report.knowledgeAsOf}));
   buttons[0].click();
   grid.append(card);
  }

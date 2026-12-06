@@ -169,6 +169,14 @@ try{
     await assertStatus('/',403,{headers:{'Cf-Access-Jwt-Assertion':invalid}});
   }
   await assertStatus('/api/derivatives',403,{headers:{'Cf-Access-Jwt-Assertion':jwt()}});
+  const history='/api/derivatives/history?market=0&asOf='+asOf+'&knowledgeAsOf='+asOf;
+  await assertStatus(history,403,{headers:{}});
+  await assertStatus(history,403,{headers:{'Cf-Access-Jwt-Assertion':jwt()}});
+  await assertStatus(history,405,{method:'POST'});
+  await assertStatus(history+'&beforeRecord=helius:1',400);
+  const historyPage=await request(history);
+  assert.equal(historyPage.status,200);
+  assert.equal((await historyPage.json()).rows.length,2);
   await assertStatus('/api/derivatives',405,{method:'POST'});
   await assertStatus('/api/derivatives?market=0&market=1',400);
   assert.equal((await mf.dispatchFetch('https://wrong.example.test/',{headers})).status,403);

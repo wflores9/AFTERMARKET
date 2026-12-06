@@ -647,3 +647,7 @@ footer{display:flex;justify-content:space-between;align-items:center;gap:var(--s
  .terminal-page[data-workspace-profile=derivatives-replay] .sidebar{position:static}
  .terminal-page[data-workspace-profile=derivatives-replay] .skip:not(:focus){clip-path:inset(50%)}
 }
+
+.market-change{display:grid;gap:.14rem;padding:.6rem .7rem;margin:.5rem 0;border-left:2px solid var(--forest);background:var(--surface)}
+.market-change strong{font:650 1.05rem var(--font-mono);font-variant-numeric:tabular-nums}
+.market-change small,.market-change span{font-size:.7rem;color:var(--ink);overflow-wrap:anywhere}

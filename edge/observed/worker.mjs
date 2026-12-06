@@ -30,14 +30,14 @@ export function observedWorker({checkOwner=ownerAccess()}={}){
     if(url.pathname==='/api/account')return json(200,{
       signedIn:true,ownerAccess:true,plan:'owner',accountAvailable:false,privateResearch:true,walletRead:false,workspace:'derivatives-replay'
     });
-    if(url.pathname==='/api/derivatives'){
+    if(url.pathname==='/api/derivatives'||url.pathname==='/api/derivatives/history'){
       if(!operatorAuthorized(request.headers.get('Authorization'),env.AM_RESEARCH_TOKEN))
         return json(403,{error:'Private research unlock required'});
       try{
         if(!(await env.RESEARCH_LIMIT.limit({key:'aftermarket-owner'})).success)
           return json(429,{error:'Research limit reached'});
         if(url.search.length>512)return json(400,{error:'Invalid research query'});
-        const response=await env.RESEARCH_DATA.fetch('http://research.internal/api/derivatives'+url.search);
+        const response=await env.RESEARCH_DATA.fetch('http://research.internal'+url.pathname+url.search);
         return new Response(response.body,{status:response.status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
       }catch{return json(503,{error:'Research unavailable'});}
     }

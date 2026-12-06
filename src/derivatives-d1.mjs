@@ -3,6 +3,55 @@ import {DERIVATIVES_SCOPE,derivativeBatch,visibleEvidence} from './derivatives.m
 const halfHour=1800000;
 // Both endpoints of the seven-day window are inclusive.
 const cap=337;
+const markets=['0','1','2'];
+const researchSamples=16;
+const pageSize=32;
+const week=7*86400000;
+
+function readScope(options,policy){
+  if(policy.scope!==DERIVATIVES_SCOPE||options.market!=null&&!markets.includes(options.market))
+    throw Error('D1 research scope mismatch');
+  const oldest=Math.max(policy.oldest,Date.parse(options.asOf)-week);
+  return {oldest,lower:new Date(oldest).toISOString()};
+}
+
+function decodeRows(result,options,oldest,limit){
+  if(!result.success||result.results.length>limit)throw Error('D1 research limit');
+  return visibleEvidence(result.results.map(row=>JSON.parse(row.payload)),{...options,oldest});
+}
+
+// Read newest eligible samples per market. Keeping the cap per instrument
+// ensures a busy market cannot crowd out other instruments in comparisons.
+export async function readD1ResearchReceipts(db,options,policy){
+  const {oldest,lower}=readScope(options,policy);
+  const selected=options.market==null?markets:[options.market];
+  const results=await db.batch(selected.map(market=>db.prepare(`SELECT payload FROM native_receipt
+    WHERE market=?1 AND observed>=?2 AND observed<=?3 AND known<=?4
+    ORDER BY observed DESC,record DESC LIMIT ?5`)
+    .bind(market,lower,options.asOf,options.knowledgeAsOf,researchSamples+1)));
+  if(results.length!==selected.length)throw Error('D1 research batch incomplete');
+  const rows=results.flatMap(result=>decodeRows(result,options,oldest,researchSamples+1).slice(-researchSamples));
+  return {rows,coverage:{sampleLimitPerMarket:researchSamples,
+    truncatedMarkets:selected.filter((_,index)=>results[index].results.length>researchSamples)}};
+}
+
+// A seek cursor is scoped by the requested market and the two explicit cutoffs.
+export async function readD1HistoryPage(db,options,policy,cursor){
+  const {oldest,lower}=readScope(options,policy);
+  if(!options.market)throw Error('D1 market required');
+  const result=await db.prepare(`SELECT payload FROM native_receipt
+    WHERE market=?1 AND observed>=?2 AND observed<=?3 AND known<=?4
+    AND (observed,record)<(?5,?6)
+    ORDER BY observed DESC,record DESC LIMIT ?7`)
+    .bind(options.market,lower,options.asOf,options.knowledgeAsOf,cursor?.observedAt??options.asOf,
+      cursor?.record??'~',pageSize+1).all();
+  const checked=decodeRows(result,options,oldest,pageSize+1);
+  if(checked.length!==result.results.length)throw Error('D1 history cutoff mismatch');
+  const rows=checked.sort((a,b)=>a.observedAt===b.observedAt?(a.record<b.record?1:-1):
+    b.observedAt.localeCompare(a.observedAt)).slice(0,pageSize);
+  const last=rows.at(-1);
+  return {rows,next:result.results.length>pageSize&&last?{observedAt:last.observedAt,record:last.record}:null};
+}
 
 export async function writeD1Receipts(db,rows){
   const receipts=derivativeBatch(rows);
