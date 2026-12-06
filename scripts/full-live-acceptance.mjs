@@ -99,6 +99,8 @@ export async function fullLiveAcceptance({url,cookie,verifiedPool,fetchImpl=fetc
     verify(research.datasetMode==='observed'&&research.dislocation?.datasetMode==='observed',
       'Derivative market data is synthetic or unavailable');
     verify(Array.isArray(research.markets)&&research.markets.length>0,'No observed markets');
+    verify(research.markets.every(m=>m.source!=='synthetic'&&m.finality==='finalized'),
+      'Market summaries lack finalized observed origin');
     return {markets:research.markets.map(m=>m.market)};
   });
   await run('Six functioning derivatives products',async()=>{
@@ -150,10 +152,12 @@ export async function fullLiveAcceptance({url,cookie,verifiedPool,fetchImpl=fetc
     const beforeKnown=new Date(Date.parse(last.knownAt)-1).toISOString();
     const q=new URLSearchParams({market:last.market,asOf:now.toISOString(),knowledgeAsOf:beforeKnown});
     const early=await jsonPath(fetchImpl,origin,'/api/derivatives/history?'+q,cookie);
-    verify(!early.rows?.some(x=>x.record===last.record),'Knowledge-cutoff look-ahead leak');
+    verify(Array.isArray(early.rows),'Missing knowledge-cutoff history');
+    verify(!early.rows.some(x=>x.record===last.record),'Knowledge-cutoff look-ahead leak');
     const o=new URLSearchParams({market:last.market,asOf:new Date(Date.parse(last.observedAt)-1).toISOString(),knowledgeAsOf:new Date(Date.parse(last.observedAt)-1).toISOString()});
     const old=await jsonPath(fetchImpl,origin,'/api/derivatives/history?'+o,cookie);
-    verify(!old.rows?.some(x=>x.record===last.record),'Observation-cutoff look-ahead leak');
+    verify(Array.isArray(old.rows),'Missing observation-cutoff history');
+    verify(!old.rows.some(x=>x.record===last.record),'Observation-cutoff look-ahead leak');
     return {excludedReceiptAt:last.observedAt};
   });
   return {origin:origin.origin,checkedAt:new Date().toISOString(),result:checks.every(x=>x.result==='PASS')?'PASS':'BLOCKED',checks};
