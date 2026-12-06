@@ -203,8 +203,10 @@ try{
   assert.ok(!forbidden.test(JSON.stringify(report)));
   const cut=await request(query+'&knowledgeAsOf='+encodeURIComponent(before));
   assert.deepEqual((await cut.json()).markets,[]);
-  const staleCut=await request('/api/derivatives?asOf='+encodeURIComponent(new Date(Date.parse(asOf)-86400000).toISOString()));
-  assert.deepEqual((await staleCut.json()).markets,[]);
+  const earliestObservation=Math.min(...receipts.map(row=>Date.parse(row.observedAt)));
+  const beforeObservation=new Date(earliestObservation-1).toISOString();
+  const observationCut=await request('/api/derivatives?asOf='+encodeURIComponent(beforeObservation));
+  assert.deepEqual((await observationCut.json()).markets,[]);
 
   async function measure(path,requests){
     const runtime=execFileSync('ps',['-eo','pid=,ppid=,comm='],{encoding:'utf8'})
@@ -234,7 +236,7 @@ try{
   const measurement=await measure(query,25);
   assert.ok(keyRequests>=1);
 
-  browser=await chromium.launch({headless:true,executablePath:process.env.AM_QUALIFY_CHROMIUM||'/usr/bin/chromium',args:['--no-sandbox']});
+  browser=await chromium.launch({headless:true,chromiumSandbox:true,executablePath:process.env.AM_QUALIFY_CHROMIUM||'/usr/bin/chromium'});
   const views=[];
   for(const width of [1366,820,390]){
     const page=await browser.newPage({viewport:{width,height:850}});
@@ -253,7 +255,15 @@ try{
     for(const asset of ['SOL','BTC','ETH']){
       await page.locator('#derivative-market').fill(asset+'-PERP');
       await page.getByRole('button',{name:'Read derivatives'}).click();
-      await out.getByText(asset+'-PERP overview',{exact:true}).waitFor();
+      const card=out.locator('.market-card');
+      await card.getByRole('heading',{name:asset+'-PERP',exact:true}).waitFor();
+      const expectedMarket=expected.dislocation.markets.find(m=>m.asset===asset);
+      const interest=expectedMarket.views.depth.metrics.openInterest;
+      assert.equal(await card.locator('.insight-value').innerText(),interest.value);
+      assert.equal(await card.locator('.insight-unit').innerText(),interest.unit);
+      assert.equal(await card.locator('.sample-rows li').count(),expectedMarket.views.depth.series.length);
+      await card.getByText('Inspect time chart',{exact:true}).click();
+      await card.locator('.dislocation-chart').waitFor({state:'visible'});
       await out.locator('.market-analysis > summary').click();
       await out.getByText(asset+'-PERP / velocity-onchain',{exact:true}).waitFor();
       await out.getByText('Last protocol funding',{exact:true}).waitFor();

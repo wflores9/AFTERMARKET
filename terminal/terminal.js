@@ -129,6 +129,12 @@ async function accountStatus(){
   try{const r=await fetch('/api/account');if(!r.ok)throw Error();const a=await r.json();
     if(a.workspace==='derivatives-replay'){
       replayWorkspace=true;
+      $('replay-methods').hidden=false;
+      $('lifecycle-methods').hidden=true;
+      const heading=$('derivatives-heading');
+      const pageTitle=el('h1',heading.textContent);
+      pageTitle.id=heading.id;
+      heading.replaceWith(pageTitle);
       if(!$('derivative-market').value)$('derivative-market').value='SOL-PERP';
       markMarket();
       document.body.dataset.workspaceProfile=a.workspace;
@@ -369,6 +375,53 @@ function marketHistory(receipts,metric){
  return [...readings.values()].filter(p=>!ambiguous.has(p.at)).sort((a,b)=>a.at.localeCompare(b.at));
 }
 
+const sampleDate = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric'
+});
+
+function sampleTime(iso, { milliseconds = false } = {}) {
+  const time = el('time', undefined, 'sample-time');
+  const instant = new Date(iso);
+  time.dateTime = iso;
+  time.title = iso;
+  time.append(el('span', sampleDate.format(instant)), ' ',
+    el('span', instant.toISOString().slice(11, milliseconds ? 23 : 19) + ' UTC'));
+  return time;
+}
+
+function sparseSampleHistory(points, label) {
+  const section = el('section', undefined, 'market-samples');
+  const heading = el('div', undefined, 'sample-heading');
+  heading.append(el('h5', label + ' history'),
+    el('small', points.length === 1 ? '1 observation' : points.length + ' observations'));
+  const rows = el('ol', undefined, 'sample-rows');
+  // Use floating point only for bar geometry. Labels keep the source precision.
+  const values = points.map(point => Number(point.value));
+  const min = Math.min(0, ...values), max = Math.max(0, ...values);
+  const span = max - min || 1;
+  const position = value => 2 + 96 * (value - min) / span;
+  const baseline = position(0);
+  for (const [i, point] of points.entries()) {
+    const row = el('li');
+    const when = sampleTime(point.at);
+    if (point.state === 'stale') when.append(el('small', 'Stale at cutoff'));
+    const bar = svgNode('svg', {viewBox:'0 0 100 12', preserveAspectRatio:'none',
+      class:'sample-bar', 'aria-hidden':'true', focusable:'false'});
+    const end = position(values[i]);
+    svgNode('line', {x1:2, x2:98, y1:6, y2:6, class:'sample-track'}, bar);
+    svgNode('rect', {x:Math.min(end, baseline), y:3, width:Math.abs(end - baseline),
+      height:6, class:'sample-fill', 'data-polarity':values[i] < 0 ? 'negative' : 'positive'}, bar);
+    svgNode('line', {x1:baseline, x2:baseline, y1:0, y2:12, class:'sample-axis'}, bar);
+    const value = el('strong', point.value + ' ' + point.unit, 'sample-value');
+    row.append(when, bar, value);
+    rows.append(row);
+  }
+  const fullChart = el('details', undefined, 'sample-chart-details');
+  fullChart.append(el('summary', 'Inspect time chart'), observationChart(points, label));
+  section.append(heading, rows, fullChart);
+  return section;
+}
+
 function marketEvidence(market,receipts,history){
  const drawer=el('dialog',undefined,'market-drawer');
  const title=el('h2',market+' evidence');
@@ -380,8 +433,15 @@ function marketEvidence(market,receipts,history){
  drawer.append(close,title);
  const receiptCard=receipt=>{
   const item=el('article');
-  item.append(el('h3','Finalized slot '+receipt.slot),el('p','Observed '+receipt.observedAt),
-   el('p','Known '+receipt.knownAt),el('p',receipt.source+' · '+receipt.finality),el('code',receipt.receiptDigest,'fingerprint'));
+  const times=el('dl',undefined,'receipt-times');
+  for(const [name,iso] of [['Observed',receipt.observedAt],['Known',receipt.knownAt]]){
+   const value=el('dd');
+   value.append(sampleTime(iso, {milliseconds:true}));
+   times.append(el('dt',name),value);
+  }
+  const hash=el('details',undefined,'receipt-hash');
+  hash.append(el('summary','Receipt fingerprint'),el('code',receipt.receiptDigest,'fingerprint'));
+  item.append(el('h3','Finalized slot '+receipt.slot),times,el('p',receipt.source+' · '+receipt.finality,'receipt-source'),hash);
   return item;
  };
  for(const receipt of receipts)drawer.append(receiptCard(receipt));
@@ -439,10 +499,11 @@ function renderMarketOverview(out,report,coverage){
  if(!markets.length)return;
  const overview=el('section',undefined,'observed-overview visual-market');
  const head=el('div',undefined,'market-overview-head');
- head.append(el('h3',markets.length===1?markets[0].asset+'-PERP':'Market comparison'),
-  el('span','Finalized replay','market-status'));
- overview.append(head);
- if(coverage?.truncatedMarkets.length)overview.append(el('p',
+ if(markets.length>1){
+  head.append(el('h3','Market comparison'));
+  overview.append(head);
+ }
+ if(coverage?.truncatedMarkets?.length)overview.append(el('p',
   'Research uses the latest '+coverage.sampleLimitPerMarket+' eligible observations per market. Older observations remain in market history.',
   'market-view-coverage'));
  const grid=el('div',undefined,'market-overview-grid');
@@ -454,25 +515,49 @@ function renderMarketOverview(out,report,coverage){
   const receipts=report.evidence.filter(r=>r.source===market.source&&r.market===market.market);
   const card=el('article',undefined,'market-card');
   const title=el('div',undefined,'market-card-head');
-  title.append(el('h4',name+' overview'),el('span',String(receipts.length)+' finalized '+(receipts.length===1?'receipt':'receipts'),'market-status'));
+  const marketTitle=el(markets.length===1?'h3':'h4',name);
+  title.append(marketTitle,el('span',String(receipts.length)+' finalized '+(receipts.length===1?'receipt':'receipts'),'market-status'));
+  const hero=el('div',undefined,'market-hero');
+  const primary=el('div',undefined,'insight-main');
+  const interest=depth?.metrics.openInterest;
+  const reading=el('p',undefined,'insight-reading');
+  reading.append(el('strong',interest?.value??'Unavailable','insight-value'));
+  if(interest?.value!=null)reading.append(el('small',interest.unit,'insight-unit'));
+  const interestLabel=el('p','Open interest','insight-label');
+  if(interest?.state==='stale')interestLabel.append(el('span',' · stale at cutoff','reading-age'));
+  primary.append(interestLabel,reading);
+  hero.append(primary);
   const metrics=el('dl',undefined,'market-metrics');
-  for(const [label,reading] of [['Protocol funding',funding],['Open interest',depth?.metrics.openInterest],['Last fill',depth?.metrics.lastFill]]){
+  for(const [label,reading] of [['Protocol funding',funding],['Last fill',depth?.metrics.lastFill]]){
    const pair=el('div');
    const value=el('dd');
    value.append(el('strong',reading?.value??'Unavailable'));
    if(reading?.value!=null)value.append(el('small',reading.unit));
-   pair.append(el('dt',label),value);
+   const title=el('dt',label);
+   if(reading?.state==='stale')title.append(el('span',' · stale','reading-age'));
+   pair.append(title,value);
    metrics.append(pair);
   }
-  card.append(title,metrics);
   const change=depth?.metrics.openInterestChange;
   if(change?.value!=null){
-   const observations=receipts.filter(r=>change.sources.includes(r.receiptDigest));
+   const observations=receipts.filter(r=>change.sources.includes(r.receiptDigest)).sort((a,b)=>a.observedAt.localeCompare(b.observedAt));
    const summary=el('p',undefined,'market-change');
-   summary.append(el('small','Open interest change between samples'),el('strong',change.value+' '+change.unit));
-   if(observations.length===2)summary.append(el('span',observations[0].observedAt+' → '+observations[1].observedAt));
-   card.append(summary);
+   const zero=/^[+-]?0(?:\.0+)?$/.test(change.value);
+   const negative=String(change.value).startsWith('-');
+   summary.dataset.polarity=zero?'flat':negative?'negative':'positive';
+   const signed=zero?'0':negative?'−'+String(change.value).slice(1):'+'+String(change.value).replace(/^\+/,'');
+   summary.append(el('small','Change between samples'),el('strong',signed+' '+change.unit));
+   if(observations.length===2){
+    const period=el('span',undefined,'insight-context');
+    period.append(sampleTime(observations[0].observedAt),' → ',sampleTime(observations[1].observedAt));
+    summary.append(period);
+   }
+   primary.append(summary);
+  }else{
+   primary.append(el('p','Change unavailable at these cutoffs.','insight-context'));
   }
+  hero.append(metrics);
+  card.append(title,hero);
   const coverage=el('ul',undefined,'market-coverage');
   for(const [label,reading] of [['Funding',funding],['Open interest',depth?.metrics.openInterest],['Resting liquidity',depth?.metrics.latest]]){
    const state=reading?.value==null?'Unavailable':reading.state==='stale'?'Stale at cutoff':'Observed at cutoff';
@@ -493,7 +578,12 @@ function renderMarketOverview(out,report,coverage){
    button.addEventListener('click',()=>{
     for(const other of buttons)other.setAttribute('aria-pressed',String(other===button));
     const points=metric==='openInterest'?(depth?.series??[]):marketHistory(receipts,metric);
-    plot.replaceChildren(points.length?observationChart(points,label):el('p','No eligible '+label.toLowerCase()+' snapshots in this replay.','market-empty'));
+    if(points.length===0){
+     plot.replaceChildren(el('p','No eligible '+label.toLowerCase()+' snapshots in this replay.','market-empty'));
+    }else{
+     const sparse=points.length<=3 && points.every(p=>p.unit===points[0].unit && Number.isFinite(Number(p.value)));
+     plot.replaceChildren(sparse?sparseSampleHistory(points,label):observationChart(points,label));
+    }
    });
    buttons.push(button);
    charts.append(button);
@@ -765,7 +855,7 @@ function chart({label,aria,caption,points=[],candles=null,missing=[],x='time',xD
     for(const [k,v,down] of describe(i)){const s=el('span');if(down)s.className='is-down';if(k)s.append(k+' ');s.append(el('b',v));readout.append(' ',s);}
   }
   function draw(){
-    const W=Math.max(260,Math.round(width)),H=height;
+    const W=Math.max(220,Math.round(width)),H=height;
     let lo,hi;
     if(candles){lo=Math.min(...series.map(p=>p.l));hi=Math.max(...series.map(p=>p.h));}
     else{lo=Math.min(...series.map(p=>p.y));hi=Math.max(...series.map(p=>p.y));}
@@ -776,7 +866,7 @@ function chart({label,aria,caption,points=[],candles=null,missing=[],x='time',xD
     if(yCeil!==undefined)hi=Math.max(hi,yCeil);
     if(!series.length){lo=0;hi=1;}
     const ys=niceScale(lo,hi,H<200?3:4),labels=ys.ticks.map(yFormat);
-    const lastLabel=series.length?yFormat(candles?series.at(-1).c:series.at(-1).y):'',padR=Math.max(46,14+6.8*Math.max(lastLabel.length,...labels.map(t=>t.length))),padL=10,padT=14,padB=28;
+    const lastLabel=series.length?yFormat(candles?series.at(-1).c:series.at(-1).y):'',padR=Math.max(52,16+8.6*Math.max(lastLabel.length,...labels.map(t=>t.length))),padL=10,padT=15,padB=30;
     const plotB=H-padB,volH=candles?Math.round((plotB-padT)*.2):0,priceB=plotB-volH-(candles?6:0);
     let xlo,xhi;
     if(isAge&&xDomain)[xlo,xhi]=xDomain;
@@ -791,7 +881,7 @@ function chart({label,aria,caption,points=[],candles=null,missing=[],x='time',xD
     const span=xhi-xlo,xt=isAge?(ageTicks??[]):timeTicks(xlo,xhi,Math.max(2,Math.floor((W-padR)/110)));
     for(const t of xt){
       const xx=Math.round(X(t))+.5;svgNode('line',{x1:xx,x2:xx,y1:padT,y2:plotB,class:'c-grid'},root);
-      const tx=xText(t,span),half=3.4*tx.length;
+      const tx=xText(t,span),half=4.3*tx.length;
       svgNode('text',{x:Math.min(Math.max(xx,padL+half),W-padR-half),y:H-9,'text-anchor':'middle',class:'c-tick'},root).textContent=tx;
     }
     svgNode('line',{x1:padL,x2:W-padR,y1:plotB+.5,y2:plotB+.5,class:'c-axis'},root);
@@ -839,7 +929,7 @@ function chart({label,aria,caption,points=[],candles=null,missing=[],x='time',xD
     for(const [k,v] of [['x1',m.x],['x2',m.x]])geo.vx.setAttribute(k,String(m.x));
     geo.hy.setAttribute('y1',String(m.y));geo.hy.setAttribute('y2',String(m.y));
     geo.yRect.setAttribute('y',String(m.y-9));geo.yText.setAttribute('y',String(m.y+3.5));geo.yText.textContent=yFormat(geo.yValue(i));
-    const label=xText(series[i].x,geo.span),w=12+6.6*label.length,cx=Math.min(Math.max(m.x,geo.padL+w/2),geo.W-geo.padR-w/2);
+    const label=xText(series[i].x,geo.span),w=14+8.6*label.length,cx=Math.min(Math.max(m.x,geo.padL+w/2),geo.W-geo.padR-w/2);
     geo.xRect.setAttribute('x',String(cx-w/2));geo.xRect.setAttribute('width',String(w));geo.xTextNode.setAttribute('x',String(cx));geo.xTextNode.textContent=label;
     setReadout(i);
   }
