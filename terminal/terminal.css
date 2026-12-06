@@ -480,6 +480,11 @@ footer{display:flex;justify-content:space-between;align-items:center;gap:var(--s
 :root[data-theme=light] main :is(.eyebrow,.cell-meta,.chart-readout){color:#5b6259}
 :root[data-theme=light] main :is(.demo-label,.legend .unknown){color:#a04b34}
 :root[data-theme=light] .chart-legend{color:#5b6259;background:#f8f6f0}
+:root[data-theme=light] #matrix .cell-meta{color:#333c34}
+:root[data-theme=light] main .evidence p{color:#f3f0e7}
+:root[data-theme=light] main .evidence :is(.eyebrow,small,dt){color:#c7d3c5}
+:root[data-theme=light] main .evidence dd{color:#f3f0e7}
+:root[data-theme=light] main form button:not(.ghost) > span{color:#f3f0e7}
 
 
 /* Product overview. Scoped apart from the research workspace. */
