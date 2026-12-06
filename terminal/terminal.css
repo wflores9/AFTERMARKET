@@ -665,3 +665,7 @@ footer{display:flex;justify-content:space-between;align-items:center;gap:var(--s
 .pm-intro h1{font-family:system-ui,sans-serif;font-weight:800;letter-spacing:-.085em}
 .pm-hero{padding-block:clamp(3rem,7vw,7rem)}
 .pm-orbit{background:radial-gradient(ellipse at 78% 47%,#24463e 0%,#142229 27%,transparent 65%),repeating-linear-gradient(90deg,transparent 0 62px,#71978410 63px 64px)}
+
+:root[data-theme=dark] #matrix .cell-meta{color:#d4e3e9}
+:root[data-theme=dark] .market-overview-grid[data-comparison=true] .market-metrics strong,
+:root[data-theme=dark] .terminal-page .market-metrics strong{font-size:clamp(.94rem,1.35vw,1.16rem)}
