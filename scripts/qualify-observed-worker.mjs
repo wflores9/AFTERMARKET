@@ -245,6 +245,8 @@ try{
     for(const asset of ['SOL','BTC','ETH']){
       await page.locator('#derivative-market').fill(asset+'-PERP');
       await page.getByRole('button',{name:'Read derivatives'}).click();
+      await out.getByText(asset+'-PERP overview',{exact:true}).waitFor();
+      await out.locator('.market-analysis > summary').click();
       await out.getByText(asset+'-PERP / velocity-onchain',{exact:true}).waitFor();
       await out.getByText('Last protocol funding',{exact:true}).waitFor();
       await out.getByRole('button',{name:'Market Depth'}).click();

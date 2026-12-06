@@ -43,9 +43,17 @@ export function decodeVelocityMarket({market,result,blockTime,receivedAt}){
       ...(fill>0n?{lastFill:atomic(fill.toString(),6,'quote/base')}:{})}});
 }
 
-export async function collectVelocityMarket({market,env,authorize,reserve,onCooldown=()=>{},clock=Date.now,fetchImpl=fetch}){
-  const mapping=markets.get(market);
-  if(!mapping||env.AM_COMPETITION!==DERIVATIVES_SCOPE||env.AM_DERIVATIVES_NETWORK_AUTHORIZED!=='yes'||
+export function collectVelocityMarket({market,...options}){
+  return collectVelocityAccounts([market],options);
+}
+
+export function collectVelocityMarkets(options){
+  return collectVelocityAccounts([...markets.keys()],options);
+}
+
+async function collectVelocityAccounts(indices,{env,authorize,reserve,onCooldown=()=>{},clock=Date.now,fetchImpl=fetch}){
+  const addresses=indices.map(index=>markets.get(index)?.[1]);
+  if(addresses.some(address=>!address)||env.AM_COMPETITION!==DERIVATIVES_SCOPE||env.AM_DERIVATIVES_NETWORK_AUTHORIZED!=='yes'||
      env.AM_VELOCITY_ONCHAIN_AUTHORIZED!=='yes'||!env.AM_HELIUS_RPC_KEY)
     throw Error('Velocity RPC collection unauthorized');
   const url=new URL('https://mainnet.helius-rpc.com/');
@@ -70,10 +78,17 @@ export async function collectVelocityMarket({market,env,authorize,reserve,onCool
     return body.result;
   }
   if(await rpc('getGenesisHash',[])!==genesis)throw Error('Unexpected Solana network');
-  const result=await rpc('getAccountInfo',[mapping[1],{commitment:'finalized',encoding:'base64'}]);
+  const commitment={commitment:'finalized',encoding:'base64'};
+  const batch=addresses.length>1;
+  const result=await rpc(batch?'getMultipleAccounts':'getAccountInfo',[batch?addresses:addresses[0],commitment]);
   const slot=result?.context?.slot;
-  if(!positiveInteger(slot))throw Error('Invalid finalized context slot');
+  const values=batch?result?.value:[result?.value];
+  if(!positiveInteger(slot)||!Array.isArray(values)||values.length!==indices.length)
+    throw Error('Invalid finalized account batch');
   const blockTime=await rpc('getBlockTime',[slot]);
   authorize();
-  return [decodeVelocityMarket({market,result,blockTime,receivedAt:clock()})];
+  const receivedAt=clock();
+  return indices.map((market,index)=>decodeVelocityMarket({
+    market,result:{context:result.context,value:values[index]},blockTime,receivedAt
+  }));
 }

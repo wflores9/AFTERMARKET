@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Store} from '../src/store.mjs';
-import {collectVelocityMarket,decodeVelocityMarket} from '../src/velocity-native.mjs';
+import {collectVelocityMarket,collectVelocityMarkets,decodeVelocityMarket} from '../src/velocity-native.mjs';
 import {DERIVATIVES_SCOPE as scope} from '../src/derivatives.mjs';
 import {derivativeReport} from '../src/derivatives-research.mjs';
 import {readSqliteDerivatives,reserveDerivative,writeSqliteDerivatives} from '../src/derivatives-sqlite.mjs';
@@ -81,4 +81,38 @@ test('native history respects knowledge cutoff and exact arithmetic without synt
     assert.equal(views.depth.metrics.depthChange.state,'unavailable');
     assert.deepEqual(views.stress.scenarios,[]);
   }finally{store.close();}
+});
+
+
+test('three instruments share a finalized context and consume one collection reservation',async()=>{
+  const values=[snapshot().value,...[
+    ['BTC','65fa422769d6234252fb43526cfd1f13dbaba528ea2dfd90f20242e19b0252cf'],
+    ['ETH','a2b2f1f7be459034ad5e2cdba5cfb508bafbd3246ae529d627d759a17f8377cb']
+  ].map(([asset,identity],index)=>snapshot(5000,raw=>{
+    raw.write(identity,8,'hex');
+    raw.write(asset+'-PERP',424);
+    raw.writeUInt16LE(index+1,640);
+  }).value)];
+  const seen=[];
+  let reservations=0;
+  const collect=accounts=>collectVelocityMarkets({env,clock,authorize:()=>{},reserve:async()=>{
+    reservations++;
+  },fetchImpl:async(_url,options)=>{
+    const {method,params}=JSON.parse(options.body);
+    seen.push(method);
+    if(method==='getMultipleAccounts'){
+      assert.equal(params[0].length,3);
+      assert.deepEqual(params[1],{commitment:'finalized',encoding:'base64'});
+    }
+    const result={getGenesisHash:'5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d',
+      getMultipleAccounts:{context:{slot:5000},value:accounts},getBlockTime:blockTime}[method];
+    return Response.json({id:1,jsonrpc:'2.0',result});
+  }});
+  const rows=await collect(values);
+  assert.equal(reservations,1);
+  assert.deepEqual(seen,['getGenesisHash','getMultipleAccounts','getBlockTime']);
+  assert.deepEqual(rows.map(row=>[row.asset,row.slot,row.knownAt]),['SOL','BTC','ETH'].map(asset=>
+    [asset,5000,new Date(clock()).toISOString()]));
+  await assert.rejects(collect([values[1],values[0],values[2]]),/identity or state/);
+  await assert.rejects(collect(values.slice(0,2)),/Invalid finalized account batch/);
 });

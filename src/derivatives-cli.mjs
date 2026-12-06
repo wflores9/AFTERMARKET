@@ -3,7 +3,7 @@ import {mkdirSync} from 'node:fs';
 import {Store} from './store.mjs';
 import {DERIVATIVES_SCOPE} from './derivatives.mjs';
 import {collectComparableSpot} from './jupiter-spot.mjs';
-import {collectVelocityMarket} from './velocity-native.mjs';
+import {collectVelocityMarket,collectVelocityMarkets} from './velocity-native.mjs';
 import {collectDerivative} from './derivatives-providers.mjs';
 import {recordDerivativeCooldown,reserveDerivative,readSqliteDerivatives,writeSqliteDerivatives,replayDerivativeBatches} from './derivatives-sqlite.mjs';
 import {writePostgresDerivatives} from './derivatives-postgres.mjs';
@@ -28,7 +28,7 @@ try{
   if(command==='collect'){
     purgeSqlite(path,rights);
     const collect=provider==='jupiter-spot'?collectComparableSpot:
-      provider==='velocity-onchain'?collectVelocityMarket:collectDerivative;
+      provider==='velocity-onchain'?(market==='all'?collectVelocityMarkets:collectVelocityMarket):collectDerivative;
     const rows=await collect({source:provider,market,env,authorize,
       reserve:(source,now)=>reserveDerivative(store,source,now),
       onCooldown:(source,now,delay)=>recordDerivativeCooldown(store,source,now,delay)});

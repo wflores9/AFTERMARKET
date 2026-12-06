@@ -129,6 +129,8 @@ async function accountStatus(){
   try{const r=await fetch('/api/account');if(!r.ok)throw Error();const a=await r.json();
     if(a.workspace==='derivatives-replay'){
       replayWorkspace=true;
+      if(!$('derivative-market').value)$('derivative-market').value='SOL-PERP';
+      markMarket();
       document.body.dataset.workspaceProfile=a.workspace;
       for(const id of ['atlas','dossier','autopsy','studio','liquidity','intelligence']){
         $(id).hidden=true;
@@ -292,19 +294,23 @@ $('intel-download').addEventListener('click',()=>{if(!intelReport||intelReport.d
 
 const marketPicker=$('market-selector');
 const marketOptions=new Map();
+const mobileMarketPicker=$('market-mobile-select');
 function markMarket(){
  const selected=$('derivative-market').value.trim().toUpperCase();
  for(const [market,button] of marketOptions)button.setAttribute('aria-pressed',String(market===selected));
+ mobileMarketPicker.value=marketOptions.has(selected)?selected:'custom';
 }
+function chooseMarket(value){
+ $('derivative-market').value=value;
+ markMarket();
+ if(!replayWorkspace||researchToken)$('derivative-form').requestSubmit();
+ else $('research-token').focus();
+}
+mobileMarketPicker.addEventListener('change',()=>chooseMarket(mobileMarketPicker.value));
 for(const [value,label] of [['','Compare markets'],['SOL-PERP','SOL'],['BTC-PERP','BTC'],['ETH-PERP','ETH']]){
  const button=el('button',label);
  button.type='button';
- button.addEventListener('click',()=>{
-  $('derivative-market').value=value;
-  markMarket();
-  if(!replayWorkspace||researchToken)$('derivative-form').requestSubmit();
-  else $('research-token').focus();
- });
+ button.addEventListener('click',()=>chooseMarket(value));
  marketOptions.set(value,button);
  marketPicker.append(button);
 }
@@ -326,8 +332,14 @@ researchForm('derivative-form','derivative-result','/api/derivatives',()=>{
   $('account-status').textContent='Owner access · Research unlocked';
  }
  if(data.datasetMode==='observed')renderMarketOverview(out,data.dislocation);
+ if(replayWorkspace){
+  const views=el('details',undefined,'market-analysis');
+  views.append(el('summary','Analytical views'));
+  renderDislocation(views,data.dislocation);
+  out.append(views);
+  return;
+ }
  renderDislocation(out,data.dislocation);
- if(replayWorkspace)return;
  for(const market of data.markets){
   out.append(el('h3',(market.source==='velocity-onchain'?market.asset+'-PERP':market.market)+' · '+market.kind),
    el('p',market.source+' · '+market.state+' · '+market.observedAt+' · Known '+market.knownAt));
@@ -464,7 +476,7 @@ function renderDislocation(out,report){
  nav.setAttribute('aria-label','Dislocation research views');
  const panel=el('div',undefined,'dislocation-panel');
  const evidence=new Map(report.evidence.map(row=>[row.receiptDigest,row]));
- out.append(el('p','Scroll tables sideways to inspect every column on narrow screens.','table-hint'));
+ if(!replayWorkspace)out.append(el('p','Scroll tables sideways to inspect every column on narrow screens.','table-hint'));
  out.append(el('p','Observation cutoff '+report.asOf+' · Knowledge cutoff '+report.knowledgeAsOf),nav,panel);
  const stamp=el('details',undefined,'dislocation-evidence');
  stamp.append(el('summary','Research fingerprint'),el('code',report.fingerprint,'fingerprint'));
@@ -500,9 +512,15 @@ function renderDislocation(out,report){
    for(const row of [...(view.comparisons??[]),...(view.scenarios??[])]){
     rows.push([row.peer??row.assumption+' '+row.shock,row.value,row.unit,row.state+' / '+row.verification,row.at]);
    }
-   if(rows.length){
+   if(replayWorkspace){
+    const unavailable=rows.filter(row=>row[1]==='—').length;
+    if(unavailable)card.append(el('p',unavailable===rows.length?'No eligible inputs for this view.':
+      unavailable+' of '+rows.length+' measures unavailable.','market-view-coverage'));
+   }
+   const visibleRows=replayWorkspace?rows.filter(row=>row[1]!=='—'):rows;
+   if(visibleRows.length){
     const columns=['Measure','Value','Units','Evidence','Observed UTC'];
-    const table=researchTable(columns,rows);
+    const table=researchTable(columns,visibleRows);
     table.classList.add('market-measures');
     for(const tr of table.querySelectorAll('tbody tr'))for(const [i,td] of [...tr.cells].entries())td.dataset.label=columns[i];
     card.append(table);

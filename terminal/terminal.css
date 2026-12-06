@@ -632,3 +632,13 @@ footer{display:flex;justify-content:space-between;align-items:center;gap:var(--s
  .market-measures td{display:grid;grid-template-columns:6rem minmax(0,1fr);gap:.3rem;padding:.28rem;font-size:.75rem;overflow-wrap:anywhere;border:0}
  .market-measures td::before{content:attr(data-label);font-weight:650;color:var(--ink)}
 }
+
+#derivative-form .market-mobile-picker{display:none}
+.market-analysis{border:1px solid var(--rule);border-radius:8px;padding:.75rem;margin-top:.9rem;background:var(--raised)}
+.market-analysis>summary{cursor:pointer;font-weight:650}
+.market-view-coverage{border-left:3px solid var(--rule-strong);padding-left:.6rem;color:var(--ink);font-size:.78rem}
+@media(max-width:600px){
+ .terminal-page[data-workspace-profile=derivatives-replay] #market-selector{display:none}
+ .terminal-page[data-workspace-profile=derivatives-replay] #derivative-form .market-mobile-picker{display:grid;flex-basis:100%;font-size:.78rem}
+ .terminal-page[data-workspace-profile=derivatives-replay] #market-mobile-select{width:100%;height:44px;font-size:1rem}
+}

@@ -73,6 +73,7 @@
   <div class="panel-head"><div><p class="eyebrow">Solana perpetual markets</p><h2 id="derivatives-heading">Market intelligence</h2></div><p>Finalized observations, funding and position exposure.</p></div>
   <form id="derivative-form">
     <div class="market-selector" id="market-selector" role="group" aria-label="Research market"></div>
+    <label class="market-mobile-picker">Instrument<select id="market-mobile-select"><option value="SOL-PERP">SOL-PERP</option><option value="BTC-PERP">BTC-PERP</option><option value="ETH-PERP">ETH-PERP</option><option value="">Compare markets</option><option value="custom" disabled>Custom market filter</option></select></label>
     <details id="market-filters" class="market-filters"><summary>Cutoffs and market filters</summary><div>
       <label>Observation cutoff (UTC, optional)<input type="datetime-local" id="derivative-asof"></label>
       <label>Market ID (optional)<input id="derivative-market" maxlength="96"></label>
