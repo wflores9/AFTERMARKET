@@ -6,8 +6,8 @@ import {readFileSync} from 'node:fs';
 async function local(path,method='GET'){
  let result;await terminalHandler()({method,url:path,headers:{}},{writeHead(status,headers){result={status,headers};},end(body){result.body=String(body);}});return result;
 }
-test('commercial product page serves proposed pricing and development disclosure',async()=>{
- const r=await local('/about');assert.equal(r.status,200);assert.match(r.body,/Proposed plans, not active subscriptions/);assert.match(r.body,/Development preview/);assert.match(r.body,/href="\/"[^>]*>Explore research preview/);
+test('product page previews the research workspace without exposing private values',async()=>{
+ const r=await local('/about');assert.equal(r.status,200);assert.match(r.body,/Terminal preview\. Market values are shown in the protected workspace/);assert.match(r.body,/href="\/#derivatives"/);assert.doesNotMatch(r.body,/\$\d+\/mo/);
 });
 test('brand assets served as SVG with restrictive policy',async()=>{
  for(const path of ['/brand-mark.svg','/brand-mark-reversed.svg','/favicon.svg']){const r=await local(path);assert.equal(r.status,200);assert.equal(r.headers['Content-Type'],'image/svg+xml');assert.match(r.body,/<svg/);assert.match(r.headers['Content-Security-Policy'],/img-src 'self'/);}

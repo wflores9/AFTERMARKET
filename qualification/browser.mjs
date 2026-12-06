@@ -299,8 +299,8 @@ test('design system workspace interactions at responsive widths',async t=>{
           assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
           // Product presentation page.
           await page.goto(origin+'/about');
-          assert.ok(await page.getByRole('img',{name:/Schematic of the research workspace/}).isVisible());
-          assert.ok(await page.getByRole('link',{name:'Explore research preview ↗'}).isVisible());
+          assert.ok(await page.getByRole('heading',{name:'Market structure'}).isVisible());
+          assert.ok(await page.getByRole('link',{name:'Open derivatives'}).isVisible());
           assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
           await capture('about');
           assert.deepEqual(errors,[]);
