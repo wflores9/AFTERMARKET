@@ -387,19 +387,25 @@ function renderMarketOverview(out,report){
   el('span','Finalized replay','market-status'));
  overview.append(head);
  const grid=el('div',undefined,'market-overview-grid');
+ grid.dataset.comparison=String(markets.length>1);
  for(const market of markets){
   const depth=market.views.depth;
   const funding=market.views.funding?.metrics.protocolFunding;
   const name=market.asset+'-PERP';
   const receipts=report.evidence.filter(r=>r.source===market.source&&r.market===market.market);
-  const readable=reading=>reading?.value==null?'Unavailable':reading.value+' '+reading.unit;
   const card=el('article',undefined,'market-card');
   const title=el('div',undefined,'market-card-head');
   title.append(el('h4',name+' overview'),el('span',String(receipts.length)+' finalized '+(receipts.length===1?'receipt':'receipts'),'market-status'));
-  card.append(title,metricGrid([
-    ['Protocol funding',readable(funding)],['Open interest',readable(depth?.metrics.openInterest)],
-    ['Last fill',readable(depth?.metrics.lastFill)]
-  ]));
+  const metrics=el('dl',undefined,'market-metrics');
+  for(const [label,reading] of [['Protocol funding',funding],['Open interest',depth?.metrics.openInterest],['Last fill',depth?.metrics.lastFill]]){
+   const pair=el('div');
+   const value=el('dd');
+   value.append(el('strong',reading?.value??'Unavailable'));
+   if(reading?.value!=null)value.append(el('small',reading.unit));
+   pair.append(el('dt',label),value);
+   metrics.append(pair);
+  }
+  card.append(title,metrics);
   const coverage=el('ul',undefined,'market-coverage');
   for(const [label,reading] of [['Funding',funding],['Open interest',depth?.metrics.openInterest],['Resting liquidity',depth?.metrics.latest]]){
    const state=reading?.value==null?'Unavailable':reading.state==='stale'?'Stale at cutoff':'Observed at cutoff';
