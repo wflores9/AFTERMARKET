@@ -86,12 +86,29 @@ export async function readD1Receipts(db,options,policy){
   return visibleEvidence(result.results.map(row=>JSON.parse(row.payload)),{...options,oldest});
 }
 
-export async function reserveD1Collection(db,now){
+async function claimD1Collection(db,now){
   if(!Number.isSafeInteger(now)||now<halfHour)throw Error('Invalid D1 budget time');
   const result=await db.prepare(`INSERT INTO native_budget VALUES (1,?1,0)
     ON CONFLICT(id) DO UPDATE SET reserved=excluded.reserved
     WHERE native_budget.reserved<=?2 AND native_budget.cooldown<=?1`).bind(now,now-halfHour).run();
-  if(!result.success||result.meta.changes!==1)throw Error('D1 collection budget exhausted');
+  if(!result.success)throw Error('D1 collection budget unavailable');
+  return result.meta.changes===1;
+}
+
+export async function reserveD1Collection(db,now,{clock=Date.now,wait}={}){
+  if(await claimD1Collection(db,now))return;
+  if(wait){
+    const row=await db.prepare('SELECT reserved,cooldown FROM native_budget WHERE id=1').first();
+    const time=clock();
+    const pending=row?.reserved+halfHour-time;
+    // Cron delivery can be slightly earlier than the prior actual admission.
+    // Wait only for a near-due interval, never for cooldown or a duplicate tick.
+    if(row?.cooldown<=time&&Number.isSafeInteger(pending)&&pending>=-10000&&pending<=10000){
+      if(pending>0)await wait(pending);
+      if(await claimD1Collection(db,clock()))return;
+    }
+  }
+  throw Error('D1 collection budget exhausted');
 }
 
 export async function coolDownD1Collection(db,now,delay){

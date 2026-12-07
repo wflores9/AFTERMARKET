@@ -122,8 +122,10 @@ try{
   const contenders=await Promise.allSettled(Array.from({length:8},()=>reserveD1Collection(restore,now)));
   assert.equal(contenders.filter(r=>r.status==='fulfilled').length,1);
   await coolDownD1Collection(restore,now,3600000);
-  await assert.rejects(reserveD1Collection(restore,now+1800000),/budget/);
-  await reserveD1Collection(restore,now+3600000);
+  await assert.rejects(reserveD1Collection(restore,now+1800000,{
+    clock:()=>now+1800000,wait:()=>assert.fail('cooldown must not wait')
+  }),/budget/);
+  await reserveD1Collection(restore,now+5400100);
   const fixture=Buffer.alloc(1560);
   fixture.write('0adf0c2c6bf537f7',0,'hex');
   fixture.write('d3414074a6c58d2f7debc5720cccf24c7cff5a4156a24cdaebd91a33b5608199',8,'hex');
@@ -138,9 +140,11 @@ try{
   const cronEnv={...dataEnv,EVIDENCE:restore,AM_DERIVATIVES_STORAGE_AUTHORIZED:'yes',
     AM_DERIVATIVES_NETWORK_AUTHORIZED:'yes',AM_VELOCITY_ONCHAIN_AUTHORIZED:'yes',
     AM_VELOCITY_MARKET:'0',AM_HELIUS_RPC_KEY:'test-only'};
-  const clock=()=>now+7200000;
+  let time=now+7200000;
+  const clock=()=>time;
+  const waits=[];
   fixture.writeBigInt64LE(BigInt(Math.floor(clock()/1000)-60),520);
-  const cron=dataWorker({clock,fetchImpl:async(url,{body,redirect})=>{
+  const cron=dataWorker({clock,wait:async delay=>{waits.push(delay);time+=delay;},fetchImpl:async(url,{body,redirect})=>{
     contacts++;
     assert.equal(new URL(url).hostname,'mainnet.helius-rpc.com');
     assert.equal(redirect,'error');
@@ -157,6 +161,7 @@ try{
   assert.equal(contacts,3);
   await assert.rejects(cron.scheduled(null,cronEnv),/collection unavailable/i);
   assert.equal(contacts,3);
+  assert.deepEqual(waits,[100]);
 
   const headers={'Cf-Access-Jwt-Assertion':jwt(),Authorization:'Bearer '+operator};
   const request=(path,init={})=>mf.dispatchFetch(host+path,{headers,...init});
@@ -203,7 +208,7 @@ try{
   assert.ok(!forbidden.test(JSON.stringify(report)));
   const cut=await request(query+'&knowledgeAsOf='+encodeURIComponent(before));
   assert.deepEqual((await cut.json()).markets,[]);
-  const staleCut=await request('/api/derivatives?asOf='+encodeURIComponent(new Date(Date.parse(asOf)-86400000).toISOString()));
+  const staleCut=await request('/api/derivatives?asOf='+encodeURIComponent(new Date(Math.min(...original.map(row=>Date.parse(row.observedAt)))-1).toISOString()));
   assert.deepEqual((await staleCut.json()).markets,[]);
 
   async function measure(path,requests){

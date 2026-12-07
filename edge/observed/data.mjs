@@ -7,7 +7,7 @@ import {collectVelocityMarket,collectVelocityMarkets} from '../../src/velocity-n
 // Workerd implements manual redirect handling. The collector rejects non-2xx responses.
 const workerFetch=(url,init)=>fetch(url,{...init,redirect:'manual'});
 const unavailable=()=>Response.json({error:'Research unavailable'},{status:503});
-export function dataWorker({clock=Date.now,fetchImpl=workerFetch}={}){
+export function dataWorker({clock=Date.now,fetchImpl=workerFetch,wait=ms=>scheduler.wait(ms)}={}){
   return {
     async fetch(request,env){
       const url=new URL(request.url);
@@ -53,7 +53,7 @@ export function dataWorker({clock=Date.now,fetchImpl=workerFetch}={}){
         const rights=retention(env,'derivatives-collect',clock());
         const authorize=()=>assertCurrentPolicy(env,'derivatives-collect',rights,clock);
         const reserve=async(_source,now)=>{
-          await reserveD1Collection(env.EVIDENCE,now);
+          await reserveD1Collection(env.EVIDENCE,now,{clock,wait});
           await env.EVIDENCE.prepare('DELETE FROM native_receipt WHERE observed<?1')
             .bind(new Date(authorize().oldest).toISOString()).run();
         };
