@@ -1,4 +1,4 @@
-import {readD1ResearchReceipts,readD1HistoryPage,writeD1Receipts,reserveD1Collection,coolDownD1Collection} from '../../src/derivatives-d1.mjs';
+import {readD1ResearchReceipts,readD1HistoryPage,writeD1Receipts,verifyD1Batch,reserveD1Collection,coolDownD1Collection} from '../../src/derivatives-d1.mjs';
 import {retention,assertCurrentPolicy,researchDeadline} from '../../src/retention.mjs';
 import {researchParams} from '../../src/research-api.mjs';
 import {derivativeReport} from '../../src/derivatives-research.mjs';
@@ -7,7 +7,7 @@ import {collectVelocityMarket,collectVelocityMarkets} from '../../src/velocity-n
 // Workerd implements manual redirect handling. The collector rejects non-2xx responses.
 const workerFetch=(url,init)=>fetch(url,{...init,redirect:'manual'});
 const unavailable=()=>Response.json({error:'Research unavailable'},{status:503});
-export function dataWorker({clock=Date.now,fetchImpl=workerFetch,wait=ms=>scheduler.wait(ms)}={}){
+export function dataWorker({clock=Date.now,fetchImpl=workerFetch,wait=ms=>scheduler.wait(ms),log=record=>console.log(record)}={}){
   return {
     async fetch(request,env){
       const url=new URL(request.url);
@@ -47,22 +47,49 @@ export function dataWorker({clock=Date.now,fetchImpl=workerFetch,wait=ms=>schedu
       }catch{return unavailable();}
     },
     async scheduled(_controller,env){
-      if(env.AM_RESEARCH_ENABLED!=='yes'||env.AM_VELOCITY_ONCHAIN_AUTHORIZED!=='yes'||
-         env.AM_DERIVATIVES_STORAGE_AUTHORIZED!=='yes')return;
+      let stage='retention-authorization',rpcStatus=null,rpcMethod=null;
+      const progress=(next,status,method)=>{
+        stage=next;
+        if(next==='helius-transport')rpcStatus=null;
+        if(method!==undefined)rpcMethod=method;
+        if(Number.isInteger(status)&&status>=100&&status<=599)rpcStatus=status;
+      };
       try{
+        if(env.AM_RESEARCH_ENABLED!=='yes'||env.AM_VELOCITY_ONCHAIN_AUTHORIZED!=='yes'||
+           env.AM_DERIVATIVES_STORAGE_AUTHORIZED!=='yes'){
+          log({event:'native-collection',outcome:'disabled',stage});
+          return;
+        }
         const rights=retention(env,'derivatives-collect',clock());
         const authorize=()=>assertCurrentPolicy(env,'derivatives-collect',rights,clock);
         const reserve=async(_source,now)=>{
+          progress('d1-budget-admission');
           await reserveD1Collection(env.EVIDENCE,now,{clock,wait});
-          await env.EVIDENCE.prepare('DELETE FROM native_receipt WHERE observed<?1')
-            .bind(new Date(authorize().oldest).toISOString()).run();
+          const oldest=authorize().oldest;
+          progress('d1-retention-maintenance');
+          const result=await env.EVIDENCE.prepare('DELETE FROM native_receipt WHERE observed<?1')
+            .bind(new Date(oldest).toISOString()).run();
+          if(!result.success)throw Error('D1 retention maintenance unavailable');
         };
         const collect=env.AM_VELOCITY_MARKET==='all'?collectVelocityMarkets:collectVelocityMarket;
         const rows=await collect({market:env.AM_VELOCITY_MARKET,env,authorize,reserve,
-          clock,fetchImpl,onCooldown:(_source,now,delay)=>coolDownD1Collection(env.EVIDENCE,now,delay)});
+          clock,fetchImpl,progress,onCooldown:async(_source,now,delay)=>{
+            progress('d1-provider-cooldown');
+            await coolDownD1Collection(env.EVIDENCE,now,delay);
+            progress('rpc-response-status');
+          }});
+        progress('retention-authorization');
         const valid=authorize();
-        await writeD1Receipts(env.EVIDENCE,rows.filter(row=>Date.parse(row.observedAt)>=valid.oldest));
-      }catch{throw Error('Native collection unavailable');}
+        if(rows.some(row=>Date.parse(row.observedAt)<valid.oldest))throw Error('Native receipt outside retention');
+        progress('d1-transaction-persistence');
+        const saved=await writeD1Receipts(env.EVIDENCE,rows);
+        progress('d1-readback');
+        await verifyD1Batch(env.EVIDENCE,rows,clock);
+        log({event:'native-collection',outcome:'verified',stage,slot:rows[0].slot,...saved});
+      }catch{
+        log({event:'native-collection',outcome:'failed',stage,rpcStatus,rpcMethod});
+        throw Error('Native collection unavailable');
+      }
     }
   };
 }

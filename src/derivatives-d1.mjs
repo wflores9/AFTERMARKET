@@ -69,6 +69,18 @@ export async function writeD1Receipts(db,rows){
   return {inserted,replayed:receipts.length-inserted};
 }
 
+export async function verifyD1Batch(db,rows,clock){
+  const current=new Date(clock()).toISOString();
+  const reads=rows.map(row=>db.prepare('SELECT payload FROM native_receipt WHERE market=?1 AND record=?2')
+    .bind(row.market,row.record));
+  const results=await db.batch(reads);
+  if(results.length!==rows.length)throw Error('D1 readback incomplete');
+  for(const [index,result] of results.entries()){
+    const [row]=decodeRows(result,{asOf:current,knowledgeAsOf:current},0,1);
+    if(row?.digest!==rows[index].digest)throw Error('D1 readback mismatch');
+  }
+}
+
 export async function readD1Receipts(db,options,policy){
   if(policy.scope!==DERIVATIVES_SCOPE)throw Error('D1 research scope mismatch');
   const oldest=Math.max(policy.oldest,Date.parse(options.asOf)-7*86400000);
