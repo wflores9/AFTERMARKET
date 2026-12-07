@@ -116,3 +116,33 @@ test('three instruments share a finalized context and consume one collection res
   await assert.rejects(collect([values[1],values[0],values[2]]),/identity or state/);
   await assert.rejects(collect(values.slice(0,2)),/Invalid finalized account batch/);
 });
+
+test('block-time failures distinguish safe diagnostics without an extra RPC call',async()=>{
+  const cases=[
+    {response:()=>new Response('not JSON'),stage:'rpc-response-body'},
+    {response:()=>Response.json({id:2,jsonrpc:'2.0',result:blockTime}),stage:'rpc-response-envelope'},
+    {response:()=>Response.json({id:1,jsonrpc:'2.0',error:{code:-32004,message:'private detail'}}),
+      stage:'rpc-provider-error',code:-32004},
+    {response:()=>Response.json({id:1,jsonrpc:'2.0',result:null}),stage:'finalized-block-time'},
+    {response:()=>new Response(null,{status:429,headers:{'Retry-After':'120'}}),
+      stage:'rpc-response-status',status:429,cooldown:120000},
+    {response:()=>new Response(null,{status:503}),stage:'rpc-response-status',status:503,cooldown:60000}
+  ];
+  for(const item of cases){
+    const seen=[],cooldowns=[];
+    let diagnostic;
+    await assert.rejects(collectVelocityMarket({market:'0',env,clock,authorize:()=>{},reserve:async()=>{},
+      progress:(...args)=>{diagnostic=args;},
+      onCooldown:(...args)=>cooldowns.push(args),
+      fetchImpl:async(_url,options)=>{
+        const {method}=JSON.parse(options.body);
+        seen.push(method);
+        if(method==='getBlockTime')return item.response();
+        const result=method==='getGenesisHash'?'5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d':snapshot();
+        return Response.json({id:1,jsonrpc:'2.0',result});
+      }}));
+    assert.deepEqual(seen,['getGenesisHash','getAccountInfo','getBlockTime']);
+    assert.deepEqual(diagnostic,[item.stage,item.status??200,'getBlockTime',...(item.code?[item.code]:[])]);
+    assert.deepEqual(cooldowns,item.cooldown?[['velocity-onchain',clock(),item.cooldown]]:[]);
+  }
+});

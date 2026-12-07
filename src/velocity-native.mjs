@@ -79,8 +79,18 @@ async function collectVelocityAccounts(indices,{env,authorize,reserve,onCooldown
       const now=clock();
       await onCooldown('velocity-onchain',now,retryDelay(response.headers.get('retry-after'),now));
     }
+    if(response.ok)progress('rpc-response-body',response.status,method);
     const body=await boundedJSON(response,16384);
-    if(body?.jsonrpc!=='2.0'||body.id!==1||body.error||!Object.hasOwn(body,'result'))throw Error('Invalid Velocity RPC response');
+    progress('rpc-response-envelope',response.status,method);
+    if(body?.jsonrpc!=='2.0'||body.id!==1||!body||typeof body!=='object')throw Error('Invalid Velocity RPC envelope');
+    if(Object.hasOwn(body,'error')){
+      const code=body.error?.code;
+      // Emit a bounded numeric JSON-RPC code only, never the provider error message or data.
+      progress('rpc-provider-error',response.status,method,
+        Number.isInteger(code)&&code>=-32768&&code<=-32000?code:null);
+      throw Error('Velocity RPC provider error');
+    }
+    if(!Object.hasOwn(body,'result'))throw Error('Invalid Velocity RPC envelope');
     progress(verification,response.status,method);
     return body.result;
   }
@@ -93,6 +103,7 @@ async function collectVelocityAccounts(indices,{env,authorize,reserve,onCooldown
   if(!positiveInteger(slot)||!Array.isArray(values)||values.length!==indices.length)
     throw Error('Invalid finalized account batch');
   const blockTime=await rpc('getBlockTime',[slot],'finalized-block-time');
+  if(!positiveInteger(blockTime))throw Error('Invalid finalized block time');
   authorize();
   const receivedAt=clock();
   return indices.map((market,index)=>decodeVelocityMarket({

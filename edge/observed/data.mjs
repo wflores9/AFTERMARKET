@@ -47,9 +47,10 @@ export function dataWorker({clock=Date.now,fetchImpl=workerFetch,wait=ms=>schedu
       }catch{return unavailable();}
     },
     async scheduled(_controller,env){
-      let stage='retention-authorization',rpcStatus=null,rpcMethod=null;
-      const progress=(next,status,method)=>{
+      let stage='retention-authorization',rpcStatus=null,rpcMethod=null,rpcCode=null;
+      const progress=(next,status,method,code=null)=>{
         stage=next;
+        rpcCode=code;
         if(next==='helius-transport')rpcStatus=null;
         if(method!==undefined)rpcMethod=method;
         if(Number.isInteger(status)&&status>=100&&status<=599)rpcStatus=status;
@@ -87,7 +88,7 @@ export function dataWorker({clock=Date.now,fetchImpl=workerFetch,wait=ms=>schedu
         await verifyD1Batch(env.EVIDENCE,rows,clock);
         log({event:'native-collection',outcome:'verified',stage,slot:rows[0].slot,...saved});
       }catch{
-        log({event:'native-collection',outcome:'failed',stage,rpcStatus,rpcMethod});
+        log({event:'native-collection',outcome:'failed',stage,rpcStatus,rpcMethod,rpcCode});
         throw Error('Native collection unavailable');
       }
     }
