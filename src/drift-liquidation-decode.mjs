@@ -2,10 +2,20 @@ import {createHash} from 'node:crypto';
 import {driftMarkets} from './drift-orderbook.mjs';
 
 export const layoutRevision='13e8e9b8d614f3b62e3a65a8c372c819e6529aeb';
+// @velocity-exchange/sdk 0.27.0, Velocity IDL 2.169.0, for the separate deployed program.
+export const velocityLayoutRevision='velocity-sdk@0.27.0/idl-2.169.0';
 const discriminator=createHash('sha256').update('event:LiquidationRecord').digest().subarray(0,8);
 
 // Decodes the pinned event layout only. Transaction/program attribution is a separate gate.
 export function decodeDriftPerpLiquidation(encoded){
+  return decodePerpLiquidation(encoded,layoutRevision,60);
+}
+
+export function decodeVelocityPerpLiquidation(encoded){
+  return decodePerpLiquidation(encoded,velocityLayoutRevision,68);
+}
+
+function decodePerpLiquidation(encoded,layoutRevision,spotRecordBytes){
   if(typeof encoded!=='string'||encoded.length>4096||!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded))
     throw Error('Invalid liquidation event encoding');
   const bytes=Buffer.from(encoded,'base64');
@@ -36,7 +46,7 @@ export function decodeDriftPerpLiquidation(encoded){
   const base=take(8).readBigInt64LE();
   const quote=take(8).readBigInt64LE();
   take(8+8+4+4+8+8); // remaining perp fields
-  take(60+52+52); // spot and the two cross-product records
+  take(spotRecordBytes+52+52); // spot and the two cross-product records
   take(2+16+16); // perp bankruptcy prefix
   optional(32);
   optional(16);

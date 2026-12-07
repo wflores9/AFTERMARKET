@@ -511,7 +511,7 @@ const measureLabels={
  latest:'Latest reading',change:'Change from prior record',persistence:'Same-sign sample span',
  sampleNotional:'Finalized sample notional',largestHourShare:'Largest UTC hour share',
  quoteChange:'YES buy quote change',depthChange:'Depth change',openInterestChange:'Open interest change',
- historicalExtreme:'Largest sampled absolute basis',protocolFunding:'Last protocol funding',
+ historicalExtreme:'Largest sampled absolute basis',protocolFunding:'Last protocol funding',protocolFundingChange:'Change in protocol funding',
  openInterest:'Open interest',lastFill:'Last fill (account field)',lastFillNotional:'Open interest at last-fill price'
 };
 

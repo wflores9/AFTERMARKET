@@ -128,7 +128,21 @@ export function dislocationReport(rows,{asOf,knowledgeAsOf,market=null},{demo,st
         fundingAmount.at=row.fundingAt;
         if(end-Date.parse(row.fundingAt)>Math.min(staleMs,2*HOUR))fundingAmount.state='stale';
         views.funding.metrics.protocolFunding=fundingAmount;
-        views.funding.note='Finalized Helius account read. Normalized funding requires an aligned oracle observation.';
+        const byFundingTime=new Map();
+        for(const sample of history){
+          if(!sample.fundingAt||!supports(sample,'funding'))continue;
+          const prior=byFundingTime.get(sample.fundingAt);
+          // A repeated account read is one funding update. Conflicting readings block change.
+          if(prior?.ambiguous)continue;
+          byFundingTime.set(sample.fundingAt,prior&&rate(prior)!==rate(sample)?{ambiguous:[prior,sample]}:sample);
+        }
+        const priorUpdate=latestPair([...byFundingTime].sort(([left],[right])=>left.localeCompare(right)).map(([,sample])=>sample));
+        const change=priorUpdate&&priorUpdate.at(-1).fundingAt===row.fundingAt?
+          {...calc(rate(priorUpdate.at(-1))-rate(priorUpdate[0]),SCALE,'quote / base',priorUpdate,false,9),at:row.fundingAt}:
+          missing('Two distinct, unambiguous protocol funding updates are required.');
+        if(change.value!==null&&fundingAmount.state==='stale')change.state='stale';
+        views.funding.metrics.protocolFundingChange=change;
+        views.funding.note='Raw protocol funding and change use quote per base. Normalized funding requires an aligned oracle observation.';
       }
       const marks=peerSeries.get(channel(first));
       const aligned=[];

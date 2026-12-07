@@ -146,3 +146,23 @@ test('block-time failures distinguish safe diagnostics without an extra RPC call
     assert.deepEqual(cooldowns,item.cooldown?[['velocity-onchain',clock(),item.cooldown]]:[]);
   }
 });
+
+test('raw protocol funding change compares distinct funding timestamps at exact scale',()=>{
+  const first=decode(snapshot());
+  const repeat=decode(snapshot(5001),{blockTime:blockTime+1});
+  const next=decode(snapshot(5002,bytes=>{
+    bytes.writeBigInt64LE(-2091332n,496);
+    bytes.writeBigInt64LE(BigInt(blockTime+2),520);
+  }),{blockTime:blockTime+2});
+  const asOf=new Date(clock()).toISOString();
+  const options={asOf,knowledgeAsOf:asOf};
+  const view=rows=>derivativeReport(rows,options).dislocation.markets[0].views.funding.metrics.protocolFundingChange;
+  assert.equal(view([first,repeat]).state,'unavailable');
+  const change=view([first,repeat,next]);
+  assert.equal(change.value,'0.000000001');
+  assert.equal(change.unit,'quote / base');
+  assert.equal(change.at,next.fundingAt);
+  assert.deepEqual(change.sources,[repeat.receiptDigest,next.receiptDigest]);
+  const conflict=decode(snapshot(5001,bytes=>bytes.writeBigInt64LE(-9n,496)),{blockTime:blockTime+1});
+  assert.equal(view([first,conflict,next]).state,'unavailable');
+});
