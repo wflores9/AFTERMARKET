@@ -219,3 +219,60 @@ Jupiter has not been wired into the hosted collector (`edge/observed/data.mjs`).
 - **Hosted data verification, read-only:** the newest batch (slot 478967142) reproduces all three digests locally. Public RPC block time is 2026-12-08T11:00:37Z, equal to `observedAt`.
 - **Access enforcement:** unauthenticated `/` and `/api/derivatives` on the research origin return 302 to Cloudflare Access.
 - **Not deployed.** The connected Cloudflare MCP cannot upload or deploy versions, and the request for the existing API token was declined. `research-data` stays at the production version (expected `da09590d-46cd-480a-8650-52f2c01a48ca`), and `research` is unchanged. No rollback was needed.
+
+## Production deployment — December 8, 2026, ~12:55 UTC
+
+This used the Cloudflare API connection (`search` and `execute` tools). The account's Workers Scripts write permission covered version upload and deployment, so no new credential was requested.
+
+**Deployed.** `research-data`:
+
+| | Version | Deployment |
+| --- | --- | --- |
+| New | `80eb517d-c078-4419-8e73-12a97dfabf26` (#11) | `99854357-49a3-4938-992a-5be3fb4590fc`, 100 % |
+| Rollback target | `da09590d-46cd-480a-8650-52f2c01a48ca` | |
+
+The new version is built from a clean checkout at `4e386f4d3108cd7087eb3acd237673229483cea4`.
+
+- Module `data.mjs`: 48,155 bytes, sha256 `aca6aa7a117618ce9964bd511d5c2e5be1b6f429fd3fdbbc8b5a77bdd407ffbc`. The hash was re-verified inside the upload call.
+- Bindings: every plain-text and D1 binding was copied from the live settings, and the secrets were inherited (`keep_bindings: secret_text`).
+- Added only the Jupiter spot gates: `AM_RESEARCH_NETWORK_AUTHORIZED`, `AM_SOLANA_RPC_NETWORK=solana-mainnet-beta`, `AM_JUP_SPOT_NETWORK_AUTHORIZED` and `AM_JUP_SPOT_DATA_APPROVAL` (private technical qualification only, subject to Jupiter API terms).
+- **Liquidation collection remains disabled.** `AM_VELOCITY_LIQUIDATION_AUTHORIZED` and `AM_VELOCITY_LIQUIDATION_DATA_APPROVAL` are not bound.
+- Unchanged:
+  - cron `*/30 * * * *`;
+  - compatibility `2026-11-26` + `nodejs_compat`;
+  - persisted observability logs;
+  - no workers.dev route (404).
+
+**Not redeployed.**
+- `research` stays at `dbcecac7-2463-413b-a4ec-f8b64594e60b`. Its live lineage, with Access-JWT auth and `/api/coverage`, differs from the repository worker. Its service-binding calls (`/api/derivatives`, `/api/derivatives/history`) match the new data worker.
+- `terminal` is unchanged. No Worker was created or deleted.
+
+**D1 migrations.** Verified, not repeated. `spot_receipt` and `liquidation_receipt` are present with the reviewed constraints.
+
+**Hosted verification, version `80eb517d`:**
+
+| Tick (UTC) | Native collection | Spot collection | Liquidation |
+| --- | --- | --- | --- |
+| 13:00 | verified, slot 479000866, inserted 3, replayed 0 | `unavailable` at `jupiter-request` | not run (gated off) |
+| 13:30 | verified, slot 479009336, inserted 3, replayed 0 | `unavailable` at `jupiter-request` | not run (gated off) |
+
+- **Digests.** All six receipts recompute locally with `evidence()`; digest and receipt digest are both reproduced.
+- **Row counts.** `native_receipt` holds 176 rows; `spot_receipt` and `liquidation_receipt` hold 0.
+- **Access.** Unauthenticated `/`, `/api/derivatives` and `/api/coverage` on the research origin return 302 to Cloudflare Access.
+- **Spot, fail-closed.** The collector logs `unavailable` without its reason.
+  - A sandbox probe at 13:34Z showed Jupiter Price v3 (`blockId` 479010333) agreeing with both public RPC destinations on block time. The price was 6 s old.
+  - The hosted failure is therefore environment-specific. The suspected cause, unconfirmed, is either public-RPC throttling of Worker egress or the keyed `api.jup.ag` response.
+  - No spot receipt was written, and none is claimed.
+- **Rollback.** Not required, because native collection, the mandatory path, passed on every tick. The rollback is one deployment call with `da09590d` at 100 %.
+
+**Authenticated desktop and mobile acceptance.** Not executed.
+- The research origin accepts only a Cloudflare Access JWT for the owner identity. No owner Access session is available in this environment, and creating an Access service token would be a new credential.
+- **Founder action:** run `qualification/rc09-hosted-acceptance.mjs` with the owner's Access session. The live UI has no research-token field, so leave `AM_RESEARCH_TOKEN_VALUE` empty or skip that step.
+- The local qualification of the same candidate stands: 12/12 on Chromium, Firefox and WebKit, desktop and mobile, against genuine hosted receipts.
+
+**Remaining limitations:**
+- The retention approval expires 2026-12-08T21:00Z. After that, collection stops by design. Extending it is a founder decision.
+- Spot collection is unavailable on hosted Workers. Diagnosis needs the reason added to the spot log line, which is a small change outside this package.
+- Liquidation collection is disabled pending the data usage rights decision.
+- The live `research` lineage diverges from the repository. The spot card and liquidation UI from `terminal.js` are not in the live assets.
+- Pre-existing Workers `aftermarket-jupiter-qualification` and `aftermarket-access-probe` were left in place.
