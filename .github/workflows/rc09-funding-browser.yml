@@ -1,0 +1,25 @@
+name: RC 09 protected browser qualification
+on:
+  push:
+    branches: [feat/rc09-funding-ci]
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  browser:
+    if: github.ref == 'refs/heads/feat/rc09-funding-ci'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_GC: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.23.5'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node node_modules/playwright-core/cli.js install chromium
+      - run: node --test test/velocity-native.test.mjs
+      - run: node qualification/rc09-protected-browser.mjs
