@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {generateKeyPairSync,randomBytes,sign} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
-import {chromium} from 'playwright-core';
+import * as engines from 'playwright-core';
 import {observedWorker} from '../edge/observed/worker.mjs';
 import {ownerAccess} from '../edge/observed/access-jwt.mjs';
 import {dataWorker} from '../edge/observed/data.mjs';
@@ -38,10 +38,14 @@ const environment={AM_RESEARCH_ENABLED:'yes',ACCESS_TEAM_HOST:team,ACCESS_AUD:au
 assert.equal((await handle(new Request(host+'/'),environment)).status,403);
 assert.equal((await handle(new Request(host+'/api/derivatives',{headers:{'Cf-Access-Jwt-Assertion':assertion}}),environment)).status,403);
 
-const browser=await chromium.launch({headless:true,chromiumSandbox:true});
+// Mandatory engines (AGENTS §13). The Chromium sandbox stays enabled: run as an unprivileged account.
+const names=(process.env.AM_RC09_ENGINES??'chromium,firefox,webkit').split(',');
+assert.ok(names.every(name=>['chromium','firefox','webkit'].includes(name))&&names.length);
+for(const engine of names){
+const browser=await engines[engine].launch({headless:true,...(engine==='chromium'?{chromiumSandbox:true}:{})});
 try{
   for(const [width,height,mobile] of [[1440,900,false],[390,844,true]]){
-    const context=await browser.newContext({viewport:{width,height},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'});
+    const context=await browser.newContext({viewport:{width,height},...(engine==='firefox'?{}:{isMobile:mobile}),hasTouch:mobile,serviceWorkers:'block'});
     try{
       await context.route('**/*',async route=>{
         const request=route.request();
@@ -63,6 +67,7 @@ try{
       await page.getByText('Owner access · Research unlocked',{exact:true}).waitFor();
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     }finally{await context.close();}
-    console.log((mobile?'Mobile':'Desktop')+' authenticated application and empty observed-data state passed.');
+    console.log(engine+' '+(mobile?'mobile':'desktop')+' authenticated application and empty observed-data state passed.');
   }
 }finally{await browser.close();}
+}

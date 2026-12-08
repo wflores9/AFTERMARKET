@@ -20,6 +20,6 @@ jobs:
         with:
           node-version: '22.23.5'
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: node node_modules/playwright-core/cli.js install chromium
+      - run: node node_modules/playwright-core/cli.js install --with-deps chromium firefox webkit
       - run: node --test test/velocity-native.test.mjs
       - run: node qualification/rc09-protected-browser.mjs
