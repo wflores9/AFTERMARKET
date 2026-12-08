@@ -15,6 +15,7 @@ const contracts={
 const configuredMetrics={
   'velocity-onchain':new Set(['funding','openInterest','lastFill']),
   'jupiter-spot':new Set(['spot']),
+  'velocity-liquidation':new Set(['liquidation']),
   drift:new Set(['funding','markTwap','indexTwap']),
   'jupiter-prediction':new Set(['buyYes','sellYes','buyNo','sellNo'])
 };
@@ -30,13 +31,13 @@ const text=(value,max)=>typeof value==='string'&&value.length>0&&value.length<=m
 const date=value=>typeof value==='string'&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString()===value;
 export function evidence(input){
   const {scope,source,kind,market,asset,record,observedAt,knownAt,reference,finality,slot,metrics,outcome,depthBandBps,fundingAt}=input;
-  if(scope!==DERIVATIVES_SCOPE||!['drift','jupiter-prediction','jupiter-spot','velocity-onchain','synthetic'].includes(source)||
-    !['perpetual','prediction'].includes(kind)||['drift','jupiter-spot','velocity-onchain'].includes(source)&&kind!=='perpetual'||
+  if(scope!==DERIVATIVES_SCOPE||!['drift','jupiter-prediction','jupiter-spot','velocity-onchain','velocity-liquidation','synthetic'].includes(source)||
+    !['perpetual','prediction'].includes(kind)||['drift','jupiter-spot','velocity-onchain','velocity-liquidation'].includes(source)&&kind!=='perpetual'||
     source==='jupiter-prediction'&&kind!=='prediction'||
     !identifier(market)||!identifier(asset)||!text(record,180)||!text(reference,256)||
     !date(observedAt)||!date(knownAt)||observedAt>knownAt||
     !['unverified','finalized','not-applicable'].includes(finality)||
-    source!=='synthetic'&&finality!==(source==='velocity-onchain'?'finalized':'unverified')||
+    source!=='synthetic'&&finality!==(['velocity-onchain','velocity-liquidation'].includes(source)?'finalized':'unverified')||
     slot!==null&&(!Number.isSafeInteger(slot)||slot<1)||!metrics||Array.isArray(metrics)||typeof metrics!=='object')throw Error('Invalid derivative evidence');
   const normalized={};
   for(const [key,m] of Object.entries(metrics)){
@@ -60,6 +61,15 @@ export function evidence(input){
     reference!==NATIVE_SOL_MINT+':'+slot||Object.keys(normalized).length!==1||!normalized.spot||
     normalized.spot.scale!==9||normalized.spot.value==='0'||outcome!==null||depthBandBps!==null))
     throw Error('Invalid mapped spot evidence');
+  // Provider-discovered, finalized-transaction-verified liquidation event. The record is the
+  // transaction signature plus the event bytes digest; the reference adds the protocol liquidation id.
+  if(source==='velocity-liquidation'){
+    const match=/^([1-9A-HJ-NP-Za-km-z]{64,88}):([a-f0-9]{64})$/.exec(record);
+    if(!['0','1','2'].includes(market)||asset!==['SOL','BTC','ETH'][Number(market)]||slot===null||!match||
+      !new RegExp('^'+record+':[0-9]{1,5}$').test(reference)||outcome!==null||depthBandBps!==null||
+      Object.keys(normalized).length!==1||normalized.liquidation?.scale!==6||!/^[1-9]/.test(normalized.liquidation.value))
+      throw Error('Invalid Velocity liquidation evidence');
+  }
   if(depthBandBps!==null&&(!Number.isInteger(depthBandBps)||depthBandBps<1||depthBandBps>10000)||
       ('bidDepth'in normalized||'askDepth'in normalized)&&depthBandBps===null)throw Error('Depth band required');
   let result=null;

@@ -66,7 +66,7 @@ async function run(contents,{label,spot=true,fault=null,migrate=true}){
       }}}}]});
   try{
     const db=await m.getD1Database('EVIDENCE','proof');
-    const files=['sql/rc06k-research-d1.sql',...migrate?['sql/rc09-spot-d1.sql']:[]];
+    const files=['sql/rc06k-research-d1.sql',...migrate?['sql/rc09-spot-d1.sql','sql/rc09-liquidation-d1.sql']:[]];
     for(const file of files){
       const schema=(await readFile(file,'utf8')).replace(/--.*$/gm,'').split(';').filter(x=>x.trim());
       await db.batch(schema.map(sql=>db.prepare(sql)));

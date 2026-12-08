@@ -342,7 +342,7 @@ researchForm('derivative-form','derivative-result','/api/derivatives',()=>{
  }
  renderDislocation(out,data.dislocation);
  for(const market of data.markets.filter(m=>m.source!=='jupiter-spot')){
-  out.append(el('h3',(market.source==='velocity-onchain'?market.asset+'-PERP':market.market)+' · '+market.kind),
+  out.append(el('h3',(market.source.startsWith('velocity-')?market.asset+'-PERP':market.market)+' · '+market.kind),
    el('p',market.source+' · '+market.state+' · '+market.observedAt+' · Known '+market.knownAt));
  }
 });
@@ -558,7 +558,7 @@ function renderDislocation(out,report){
    if(!row)continue;
    const metrics=Object.entries(row.metrics).map(([name,m])=>name+' '+m.value+' × 10^−'+m.scale+' '+m.unit);
    details.append(el('p',row.source+' / '+row.market+' · '+row.finality+' · observed '+row.observedAt+
-     ' · known '+row.knownAt+(row.source==='velocity-onchain'?' · finalized context slot '+row.slot:'')+' · '+row.reference+' · '+metrics.join(', ')),el('code',id,'fingerprint'));
+     ' · known '+row.knownAt+(row.source==='velocity-onchain'?' · finalized context slot '+row.slot:row.source==='velocity-liquidation'?' · finalized transaction slot '+row.slot:'')+' · '+row.reference+' · '+metrics.join(', ')),el('code',id,'fingerprint'));
   }
   return details;
  }
@@ -573,7 +573,7 @@ function renderDislocation(out,report){
   if(!markets.length)panel.append(el('p','Unavailable for these cutoffs and market scope.'));
   for(const market of markets){
    const view=market.views[key], card=el('article',undefined,'dislocation-market');
-   card.append(el('h4',(market.source==='velocity-onchain'?market.asset+'-PERP':market.market)+' / '+market.source));
+   card.append(el('h4',(market.source.startsWith('velocity-')?market.asset+'-PERP':market.market)+' / '+market.source));
    if(view.note)card.append(el('p',view.note));
    if(view.excluded?.length)card.append(el('p',view.excluded.length+' receipts share ambiguous observation timestamps and were excluded.'));
    const rows=Object.entries(view.metrics).map(([key,m])=>[measureLabels[key]??key,m.value??'—',m.unit??'—',

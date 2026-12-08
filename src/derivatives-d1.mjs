@@ -5,6 +5,7 @@ const halfHour=1800000;
 const cap=337;
 const markets=['0','1','2'];
 const researchSamples=16;
+const liquidationSamples=64;
 const pageSize=32;
 const week=7*86400000;
 
@@ -33,6 +34,16 @@ export async function readD1ResearchReceipts(db,options,policy){
   const rows=results.flatMap(result=>decodeRows(result,options,oldest,researchSamples+1).slice(-researchSamples));
   const coverage={sampleLimitPerMarket:researchSamples,
     truncatedMarkets:selected.filter((_,index)=>results[index].results.length>researchSamples)};
+  // Finalized liquidation events keep their own cap across the selected markets.
+  const liquidations=await db.prepare(`SELECT payload FROM liquidation_receipt
+    WHERE market IN (`+selected.map((_,i)=>'?'+(i+4)).join(',')+`) AND observed>=?1 AND observed<=?2 AND known<=?3
+    ORDER BY observed DESC,record DESC LIMIT `+(liquidationSamples+1))
+    .bind(lower,options.asOf,options.knowledgeAsOf,...selected).all();
+  const liquidationRows=decodeRows(liquidations,options,oldest,liquidationSamples+1);
+  if(liquidationRows.some(row=>row.source!=='velocity-liquidation'||!selected.includes(row.market)))throw Error('D1 liquidation scope mismatch');
+  rows.push(...liquidationRows.slice(-liquidationSamples));
+  coverage.liquidationLimit=liquidationSamples;
+  coverage.liquidationsTruncated=liquidations.results.length>liquidationSamples;
   if(!selected.includes('0'))return {rows,coverage};
   // Spot keeps its own per-source cap so it never displaces native samples.
   const spot=await db.prepare(`SELECT payload FROM spot_receipt
@@ -94,8 +105,33 @@ export async function writeD1SpotReceipts(db,rows){
   return {inserted,replayed:receipts.length-inserted};
 }
 
+export async function writeD1LiquidationReceipts(db,rows){
+  const receipts=derivativeBatch(rows);
+  if(receipts.length>16||receipts.some(row=>row.source!=='velocity-liquidation'||row.finality!=='finalized'))
+    throw Error('Invalid D1 liquidation batch');
+  if(!receipts.length)return {inserted:0,replayed:0};
+  const writes=receipts.map(row=>db.prepare(`INSERT INTO liquidation_receipt
+    (market,record,signature,observed,known,digest,payload) VALUES (?1,?2,?3,?4,?5,?6,?7)
+    ON CONFLICT (market,record) DO UPDATE SET digest=NULL WHERE liquidation_receipt.digest<>excluded.digest`)
+    .bind(row.market,row.record,row.record.split(':')[0],row.observedAt,row.knownAt,row.digest,JSON.stringify(row)));
+  const results=await db.batch(writes);
+  if(results.length!==writes.length||results.some(result=>!result.success))throw Error('D1 liquidation transaction failed');
+  const inserted=results.reduce((n,result)=>n+result.meta.changes,0);
+  return {inserted,replayed:receipts.length-inserted};
+}
+
+// Signatures already persisted are not verified again (deduplication before any RPC request).
+export async function knownD1LiquidationSignatures(db,signatures){
+  if(!signatures.length)return new Set();
+  if(signatures.length>1000)throw Error('D1 liquidation lookup limit');
+  const result=await db.prepare('SELECT DISTINCT signature FROM liquidation_receipt WHERE signature IN (SELECT value FROM json_each(?1))')
+    .bind(JSON.stringify(signatures)).all();
+  if(!result.success)throw Error('D1 liquidation lookup failed');
+  return new Set(result.results.map(row=>row.signature));
+}
+
 export async function verifyD1Batch(db,rows,clock,table='native_receipt'){
-  if(!['native_receipt','spot_receipt'].includes(table))throw Error('Invalid D1 receipt table');
+  if(!['native_receipt','spot_receipt','liquidation_receipt'].includes(table))throw Error('Invalid D1 receipt table');
   const current=new Date(clock()).toISOString();
   const reads=rows.map(row=>db.prepare('SELECT payload FROM '+table+' WHERE market=?1 AND record=?2')
     .bind(row.market,row.record));

@@ -133,25 +133,70 @@ Result: 12 of 12 passed (Chromium, Firefox and WebKit × desktop and mobile × e
 - `worker.mjs` `e549d10e…0910`
 - `assets/terminal.js` `f955f222…27da`
 
-## 6. Hosted liquidation collection — blocked on budget and coverage method (founder decision)
+## 6. Hosted liquidation collection — implemented and locally qualified; not deployed
 
-Live measurement, December 8 at about 04:10 UTC, over public RPC:
-- The Velocity program processed 1,000 finalized transactions in 444 seconds, about 8,100 per hour.
-- Of 200 sampled transactions, the 93 that returned logs contained no `LiquidatePerp` instruction. The rest were Pyth Lazer oracle posts, bid/ask TWAP updates, signed taker orders and cancellations.
+**Discovery.**
+- Source: the credential-free Velocity Data API `GET /stats/liquidations` (newest first, last 31 days).
+- On December 8 it returned 266 records in total: 142 perp liquidations across markets 0–3, 112 spot liquidations and 12 spot bankruptcies.
+- Provider records are candidates only. Records outside markets 0–2, non-perp records and malformed records are filtered or rejected before any RPC request.
 
-Liquidation events can only be found by reading transaction logs. No account or filter isolates them.
+**Verification.**
+- Each candidate's finalized transaction is read from `api.mainnet-beta.solana.com` and from `solana-rpc.publicnode.com`.
+- The two destinations must yield identical decoded event sets.
+- The decoded event must match the provider claim exactly: market, liquidation ID, timestamp and absolute quote amount.
+- The shorter-retention destination kept transactions back to slot 478299501, about 32 hours. Discovery therefore only considers candidates under 24 hours old.
+- At most 4 candidates are verified per run.
+- Each run makes 1 discovery request plus at most 8 `getTransaction` requests. There are no Helius requests, and the run is admitted by the existing 30-minute D1 reservation.
 
-Indexing every program transaction would take roughly 80 full-transaction Helius requests per hour, against the current three requests per 30 minutes. That would need either:
-- a larger paid provider budget, which is a spending authorization; or
-- a provider webhook into a public route, which is new infrastructure.
+**Decoder compatibility.** The pinned layout (`velocity-sdk@0.27.0/idl-2.169.0`) decoded live finalized transactions for SOL, BTC and ETH, matching the provider on market, liquidation ID, timestamp, quote amount, base amount and oracle price. This was checked on 5 transactions and is recorded in unit tests for 3.
 
-Both require founder authorization.
+**Amount normalization.**
+- Across all 142 provider perp records, |quote| = floor(|base| × oracle / 10⁹) exactly, with base and quote of opposite sign.
+- The decoder now enforces that identity on chain data and fails closed (`quote-oracle-mismatch`) otherwise.
+- The persisted metric is therefore the USD notional at the on-chain oracle price, scale 6, unit `USD`.
 
-Separately, the pinned decoder still has open release gates: IDL-to-deployed-program verification and protocol-quote → USD conversion. The evidence schema does not yet admit `liquidation` for `velocity-onchain`.
+**Provenance and deduplication.**
+- New evidence source `velocity-liquidation`, always `finalized`.
+- Record: `<signature>:<event SHA-256>`. Reference: the record followed by `:<protocol liquidation id>`.
+- Rows are stored in the additive `liquidation_receipt` table (`sql/rc09-liquidation-d1.sql`, SHA-256 `4a2ced18…b89a`), with a signature index.
+- Signatures that are already stored are skipped before any RPC request.
+- A re-decoded event with a different digest triggers the existing NULL-digest conflict rule.
+- The CHECK constraint uses an exact prefix comparison, because D1 rejected the equivalent GLOB pattern as too complex. Local SQLite accepts it, so only workerd testing exposed the problem.
 
-No liquidation collector was deployed and no liquidation activity is claimed. The Liquidation Intelligence view keeps reporting unobserved hours as unavailable.
+**Qualification.**
 
-## 4 and 7. Hosted deployment, verification and rollback — blocked on deployment access
+`node scripts/qualify-liquidation-collection.mjs` exercises the built bundle under workerd with D1, replaying genuine recorded responses (`qualification/rc09-liquidation-recorded`, captured 2026-12-08T04:32Z). It passed 8 of 8 scenarios:
+
+1. Incremental run 1: BTC and ETH verified and stored.
+2. Incremental run 2: SOL verified and stored.
+3. Deduplicated run: nothing re-requested. The read path reports the SOL sample notional as `104.479279` USD, verification `observed`.
+4. Altered provider claim: rejected.
+5. Destinations disagree on transaction logs: rejected.
+6. Second destination missing the transaction: marked unavailable.
+7. Discovery outage: native receipts kept.
+8. Disabled: no requests.
+
+In every run the native batch kept exactly three Helius requests.
+
+**Unit tests.** `test/velocity-liquidations.test.mjs` adds 3 tests: decoder against the recorded claims, tampered quote leg, and evidence validator. `npm test` passed 206 of 206.
+
+**Browser.** The hosted phase now also serves the three verified liquidation receipts. It passed 12 of 12 on sandboxed Chromium, Firefox and WebKit, desktop and mobile. The browser clock is pinned to the data clock, because an earlier pass had depended on what time it ran.
+
+**Limitations.**
+- In this replay the second destination returns the same recorded bytes. Live agreement between the two destinations is a hosted acceptance check.
+- No perp liquidation occurred in the 24 hours before measurement (provider 24-hour count: 0).
+- Coverage is bounded by the provider feed. Liquidations the provider omits are not discovered.
+
+**Usage rights.** Founder decision required. See [rc09-deployment.md](rc09-deployment.md#usage-rights-decision-required-before-enabling-liquidation-discovery).
+
+**Updated candidate build fingerprints:**
+- `data.mjs` `aca6aa7a…ffbc`
+- `worker.mjs` `e549d10e…0910`
+- `assets/terminal.js` `f264938e…a16c`
+
+## 4 and 7. Hosted deployment, verification and rollback — prepared; blocked on deployment access
+
+Runbook: [rc09-deployment.md](rc09-deployment.md). Authenticated hosted acceptance: `qualification/rc09-hosted-acceptance.mjs`. It reuses the owner's existing Access session and research token, and creates no credential.
 
 These items need authenticated Cloudflare API access to:
 

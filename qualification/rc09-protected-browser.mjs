@@ -28,7 +28,8 @@ const dataEnv={AM_RESEARCH_ENABLED:'yes',AM_COMPETITION:'solana-competition',
   AM_RETENTION_POLICY:JSON.stringify({scope:'solana-competition',approval:'local CI empty dataset',
     approvedAt:new Date(dataNow-60_000).toISOString(),expiresAt:new Date(dataNow+60_000).toISOString(),
     maxAgeDays:7,staleHours:1,permissions:{research:true}}),
-  EVIDENCE:{prepare:sql=>({bind:(...args)=>({sql,args,all:async()=>({success:true,results:sql.includes('spot_receipt')?dataset.spot:[]})})}),
+  EVIDENCE:{prepare:sql=>({bind:(...args)=>({sql,args,all:async()=>({success:true,results:sql.includes('spot_receipt')?dataset.spot:
+    sql.includes('liquidation_receipt')?(dataset.liquidations??[]).filter(r=>args.slice(3).includes(JSON.parse(r.payload).market)):[]})})}),
     batch:async statements=>statements.map(s=>({success:true,results:dataset.native[Number(s.args[0])]??[]}))}};
 // Phase 1: empty observed store. Phase 2: the three genuine finalized receipts read from hosted D1
 // at slot 478849075 (digests verified in docs/rc09-acceptance.md) plus one clearly labelled
@@ -39,9 +40,24 @@ const spotFixture=evidence({scope:'solana-competition',source:'jupiter-spot',kin
   record:'spot:478849077',reference:'So11111111111111111111111111111111111111112:478849077',
   observedAt:'2026-12-08T04:00:38.000Z',knownAt:'2026-12-08T04:00:39.000Z',finality:'unverified',slot:478849077,
   outcome:null,depthBandBps:null,metrics:{spot:{value:'131123456789',scale:9,unit:'USD/base'}}});
+// Verified liquidation receipts derived from the genuine recorded provider page and finalized transactions.
+const {discoverVelocityLiquidations,verifyVelocityLiquidation}=await import('../src/velocity-liquidations.mjs');
+const recordedDir=new URL('./rc09-liquidation-recorded/',import.meta.url);
+const liqPage=JSON.parse(await readFile(new URL('stats-liquidations.json',recordedDir),'utf8'));
+const replay=async(url,init)=>url.includes('velocity.exchange')?Response.json(liqPage):
+  new Response(await readFile(new URL('tx-'+JSON.parse(init.body).params[0]+'.json',recordedDir)));
+const liqEnv={AM_COMPETITION:'solana-competition',AM_VELOCITY_LIQUIDATION_AUTHORIZED:'yes',AM_RESEARCH_NETWORK_AUTHORIZED:'yes',
+  AM_SOLANA_RPC_NETWORK:'solana-mainnet-beta',AM_VELOCITY_LIQUIDATION_DATA_APPROVAL:'RC 09 browser qualification'};
+const liquidations=[];
+for(const verifyAt of ['2026-12-05T12:00:00.000Z','2026-12-06T17:00:00.000Z']){
+  const clock=()=>Date.parse(verifyAt);
+  for(const candidate of await discoverVelocityLiquidations({env:liqEnv,fetchImpl:replay,clock}))
+    liquidations.push(...(await verifyVelocityLiquidation(candidate,{env:liqEnv,fetchImpl:replay,clock})).rows);
+}
+assert.equal(liquidations.length,3);
 const row=r=>({payload:JSON.stringify(r)});
 const phases=[['empty',{native:[],spot:[]}],
-  ['hosted',{native:['0','1','2'].map(m=>hosted.filter(r=>r.market===m).map(row)),spot:[row(spotFixture)]}]];
+  ['hosted',{native:['0','1','2'].map(m=>hosted.filter(r=>r.market===m).map(row)),spot:[row(spotFixture)],liquidations:liquidations.map(row)}]];
 let dataset=phases[0][1];
 const environment={AM_RESEARCH_ENABLED:'yes',ACCESS_TEAM_HOST:team,ACCESS_AUD:audience,ACCESS_OWNER_EMAIL:owner,
   AM_RESEARCH_TOKEN:operator,RESEARCH_LIMIT:{limit:async()=>({success:true})},
@@ -72,6 +88,8 @@ try{
         await route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())});
       });
       const page=await context.newPage();
+      // The workspace compares validUntil with the browser clock: pin it to the fixed data clock.
+      await page.clock.setFixedTime(dataNow+30_000);
       assert.equal((await page.goto(host)).status(),200);
       await page.locator('#research-token').fill(operator);
       const unlock=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/derivatives');
@@ -87,6 +105,8 @@ try{
         assert.ok(native.length>=1);
         for(const m of native)assert.ok(hosted.some(r=>r.receiptDigest===m.receiptDigest),m.asset);
         assert.ok(result.markets.some(m=>m.source==='jupiter-spot'&&m.state==='unverified'));
+        const liq=result.markets.filter(m=>m.source==='velocity-liquidation');
+        assert.ok(liq.length>=1&&liq.every(m=>m.finality==='finalized'&&m.measurements.liquidations.state!=='unavailable'));
         const card=page.getByRole('region',{name:'SOL spot receipt'});
         await card.getByText('131.123456789 USD/base · unverified · block 478849077').waitFor();
         await page.getByText(hosted[0].receiptDigest).first().waitFor({state:'attached'});

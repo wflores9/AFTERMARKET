@@ -55,7 +55,15 @@ function decodePerpLiquidation(encoded,layoutRevision,spotRecordBytes){
   if(type!==0)return {state:'unavailable',reason:'outside-perp-liquidation-scope'};
   const asset=driftMarkets.get(market);
   if(!asset||oracle<=0n||base===0n||quote===0n)return {state:'unavailable',reason:'missing-or-unsupported-perp-amount'};
+  // Velocity: the quote leg equals floor(|base| × oracle) at base scale 9 and USD oracle scale 6,
+  // with opposite sign. A mismatch means the layout or unit assumption no longer holds.
+  if(layoutRevision===velocityLayoutRevision){
+    const abs=value=>value<0n?-value:value;
+    if((base>0n)===(quote>0n)||abs(quote)!==abs(base)*oracle/1000000000n)
+      return {state:'unavailable',reason:'quote-oracle-mismatch'};
+  }
   return {state:'decoded-unverified',layoutRevision,market,asset,liquidationId,
+    baseAmount:{value:String(base),scale:9,unit:'base'},oraclePrice:{value:String(oracle),scale:6,unit:'USD/base'},
     observedAt:new Date(Number(timestamp)*1000).toISOString(),
     quoteNotional:{value:String(quote<0n?-quote:quote),scale:6,unit:'protocol-quote'},
     eventSha256:createHash('sha256').update(bytes).digest('hex')};
