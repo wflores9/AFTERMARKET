@@ -332,6 +332,7 @@ researchForm('derivative-form','derivative-result','/api/derivatives',()=>{
   $('account-status').textContent='Owner access · Research unlocked';
  }
  if(data.datasetMode==='observed')renderMarketOverview(out,data.dislocation,data.coverage);
+ renderSpot(out,data);
  if(replayWorkspace){
   const views=el('details',undefined,'market-analysis');
   views.append(el('summary','Analytical views'));
@@ -340,11 +341,24 @@ researchForm('derivative-form','derivative-result','/api/derivatives',()=>{
   return;
  }
  renderDislocation(out,data.dislocation);
- for(const market of data.markets){
+ for(const market of data.markets.filter(m=>m.source!=='jupiter-spot')){
   out.append(el('h3',(market.source==='velocity-onchain'?market.asset+'-PERP':market.market)+' · '+market.kind),
    el('p',market.source+' · '+market.state+' · '+market.observedAt+' · Known '+market.knownAt));
  }
 });
+
+// Provider-reported spot is shown with its exact string and never treated as finalized.
+function renderSpot(out,data){
+ for(const spot of (data.markets??[]).filter(m=>m.source==='jupiter-spot'&&m.metrics?.spot)){
+  const box=el('section',undefined,'spot-receipt');
+  box.setAttribute('aria-label',spot.asset+' spot receipt');
+  box.append(el('h3',spot.asset+' spot · provider-reported'),
+   el('p',observationText(spot.metrics.spot)+' '+spot.metrics.spot.unit+' · '+spot.state+' · block '+spot.slot),
+   el('p','Observed '+spot.observedAt+' · Known '+spot.knownAt+' · '+spot.source+' · '+spot.finality),
+   el('code',spot.receiptDigest,'fingerprint'));
+  out.append(box);
+ }
+}
 
 function observationText(metric){
  const digits=metric.value.replace(/^-/, '').padStart(metric.scale+1,'0');

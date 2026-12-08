@@ -1,13 +1,30 @@
-import {readD1ResearchReceipts,readD1HistoryPage,writeD1Receipts,verifyD1Batch,reserveD1Collection,coolDownD1Collection} from '../../src/derivatives-d1.mjs';
+import {readD1ResearchReceipts,readD1HistoryPage,writeD1Receipts,writeD1SpotReceipts,verifyD1Batch,reserveD1Collection,coolDownD1Collection} from '../../src/derivatives-d1.mjs';
 import {retention,assertCurrentPolicy,researchDeadline} from '../../src/retention.mjs';
 import {researchParams} from '../../src/research-api.mjs';
 import {derivativeReport} from '../../src/derivatives-research.mjs';
 import {collectVelocityMarket,collectVelocityMarkets} from '../../src/velocity-native.mjs';
+import {collectComparableSpot} from '../../src/jupiter-spot.mjs';
 
 // Workerd implements manual redirect handling. The collector rejects non-2xx responses.
 const workerFetch=(url,init)=>fetch(url,{...init,redirect:'manual'});
 const unavailable=()=>Response.json({error:'Research unavailable'},{status:503});
 export function dataWorker({clock=Date.now,fetchImpl=workerFetch,wait=ms=>scheduler.wait(ms),log=record=>console.log(record)}={}){
+  // One Jupiter price request plus two public block-time reads, admitted by the same
+  // D1 reservation as the native batch. A spot failure never discards native receipts.
+  async function collectSpot(env,authorize){
+    let stage='jupiter-request';
+    try{
+      const rows=await collectComparableSpot({market:'0',env,authorize,reserve:async()=>{},clock,fetchImpl});
+      if(!rows.length){log({event:'spot-collection',outcome:'unavailable',stage});return;}
+      const valid=authorize();
+      if(rows.some(row=>Date.parse(row.observedAt)<valid.oldest))throw Error('Spot receipt outside retention');
+      stage='d1-transaction-persistence';
+      const saved=await writeD1SpotReceipts(env.EVIDENCE,rows);
+      stage='d1-readback';
+      await verifyD1Batch(env.EVIDENCE,rows,clock,'spot_receipt');
+      log({event:'spot-collection',outcome:'verified',stage,slot:rows[0].slot,...saved});
+    }catch{log({event:'spot-collection',outcome:'failed',stage});}
+  }
   return {
     async fetch(request,env){
       const url=new URL(request.url);
@@ -71,6 +88,11 @@ export function dataWorker({clock=Date.now,fetchImpl=workerFetch,wait=ms=>schedu
           const result=await env.EVIDENCE.prepare('DELETE FROM native_receipt WHERE observed<?1')
             .bind(new Date(oldest).toISOString()).run();
           if(!result.success)throw Error('D1 retention maintenance unavailable');
+          if(env.AM_JUP_SPOT_NETWORK_AUTHORIZED==='yes'){
+            const spot=await env.EVIDENCE.prepare('DELETE FROM spot_receipt WHERE observed<?1')
+              .bind(new Date(oldest).toISOString()).run();
+            if(!spot.success)throw Error('D1 spot retention maintenance unavailable');
+          }
         };
         const collect=env.AM_VELOCITY_MARKET==='all'?collectVelocityMarkets:collectVelocityMarket;
         const rows=await collect({market:env.AM_VELOCITY_MARKET,env,authorize,reserve,
@@ -87,6 +109,7 @@ export function dataWorker({clock=Date.now,fetchImpl=workerFetch,wait=ms=>schedu
         progress('d1-readback');
         await verifyD1Batch(env.EVIDENCE,rows,clock);
         log({event:'native-collection',outcome:'verified',stage,slot:rows[0].slot,...saved});
+        if(env.AM_JUP_SPOT_NETWORK_AUTHORIZED==='yes')await collectSpot(env,authorize);
       }catch{
         log({event:'native-collection',outcome:'failed',stage,rpcStatus,rpcMethod,rpcCode});
         throw Error('Native collection unavailable');

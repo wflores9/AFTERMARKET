@@ -21,13 +21,28 @@ const checkOwner=ownerAccess({clock,fetchImpl:async url=>{
   assert.equal(url,'https://'+team+'/cdn-cgi/access/certs');
   return Response.json({keys:[{...publicKey.export({format:'jwk'}),kid:'ci-key'}]});
 }});
-const data=dataWorker({clock});
+const dataNow=Date.parse('2026-12-08T04:30:00.000Z');
+const data=dataWorker({clock:()=>dataNow});
 const handle=observedWorker({checkOwner});
 const dataEnv={AM_RESEARCH_ENABLED:'yes',AM_COMPETITION:'solana-competition',
   AM_RETENTION_POLICY:JSON.stringify({scope:'solana-competition',approval:'local CI empty dataset',
-    approvedAt:new Date(now-60_000).toISOString(),expiresAt:new Date(now+60_000).toISOString(),
+    approvedAt:new Date(dataNow-60_000).toISOString(),expiresAt:new Date(dataNow+60_000).toISOString(),
     maxAgeDays:7,staleHours:1,permissions:{research:true}}),
-  EVIDENCE:{prepare:()=>({bind:()=>({})}),batch:async statements=>statements.map(()=>({success:true,results:[]}))}};
+  EVIDENCE:{prepare:sql=>({bind:(...args)=>({sql,args,all:async()=>({success:true,results:sql.includes('spot_receipt')?dataset.spot:[]})})}),
+    batch:async statements=>statements.map(s=>({success:true,results:dataset.native[Number(s.args[0])]??[]}))}};
+// Phase 1: empty observed store. Phase 2: the three genuine finalized receipts read from hosted D1
+// at slot 478849075 (digests verified in docs/rc09-acceptance.md) plus one clearly labelled
+// spot fixture that exercises the provider-reported spot card. Nothing here is served publicly.
+const hosted=JSON.parse(await readFile(new URL('./rc09-hosted-receipts.json',import.meta.url),'utf8'));
+const {evidence}=await import('../src/derivatives.mjs');
+const spotFixture=evidence({scope:'solana-competition',source:'jupiter-spot',kind:'perpetual',market:'0',asset:'SOL',
+  record:'spot:478849077',reference:'So11111111111111111111111111111111111111112:478849077',
+  observedAt:'2026-12-08T04:00:38.000Z',knownAt:'2026-12-08T04:00:39.000Z',finality:'unverified',slot:478849077,
+  outcome:null,depthBandBps:null,metrics:{spot:{value:'131123456789',scale:9,unit:'USD/base'}}});
+const row=r=>({payload:JSON.stringify(r)});
+const phases=[['empty',{native:[],spot:[]}],
+  ['hosted',{native:['0','1','2'].map(m=>hosted.filter(r=>r.market===m).map(row)),spot:[row(spotFixture)]}]];
+let dataset=phases[0][1];
 const environment={AM_RESEARCH_ENABLED:'yes',ACCESS_TEAM_HOST:team,ACCESS_AUD:audience,ACCESS_OWNER_EMAIL:owner,
   AM_RESEARCH_TOKEN:operator,RESEARCH_LIMIT:{limit:async()=>({success:true})},
   RESEARCH_DATA:{fetch:url=>data.fetch(new Request(url),dataEnv)},
@@ -41,6 +56,8 @@ assert.equal((await handle(new Request(host+'/api/derivatives',{headers:{'Cf-Acc
 // Mandatory engines (AGENTS §13). The Chromium sandbox stays enabled: run as an unprivileged account.
 const names=(process.env.AM_RC09_ENGINES??'chromium,firefox,webkit').split(',');
 assert.ok(names.every(name=>['chromium','firefox','webkit'].includes(name))&&names.length);
+for(const [phase,set] of phases){
+dataset=set;
 for(const engine of names){
 const browser=await engines[engine].launch({headless:true,...(engine==='chromium'?{chromiumSandbox:true}:{})});
 try{
@@ -63,11 +80,22 @@ try{
       assert.equal(response.status(),200);
       const result=await response.json();
       assert.equal(result.datasetMode,'observed');
-      assert.deepEqual(result.markets,[]);
+      if(phase==='empty')assert.deepEqual(result.markets,[]);
+      else{
+        // The workspace opens on its default market selection; every returned native receipt must be genuine.
+        const native=result.markets.filter(m=>m.source==='velocity-onchain');
+        assert.ok(native.length>=1);
+        for(const m of native)assert.ok(hosted.some(r=>r.receiptDigest===m.receiptDigest),m.asset);
+        assert.ok(result.markets.some(m=>m.source==='jupiter-spot'&&m.state==='unverified'));
+        const card=page.getByRole('region',{name:'SOL spot receipt'});
+        await card.getByText('131.123456789 USD/base · unverified · block 478849077').waitFor();
+        await page.getByText(hosted[0].receiptDigest).first().waitFor({state:'attached'});
+      }
       await page.getByText('Owner access · Research unlocked',{exact:true}).waitFor();
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     }finally{await context.close();}
-    console.log(engine+' '+(mobile?'mobile':'desktop')+' authenticated application and empty observed-data state passed.');
+    console.log(engine+' '+(mobile?'mobile':'desktop')+' '+phase+' observed-data state passed.');
   }
 }finally{await browser.close();}
+}
 }

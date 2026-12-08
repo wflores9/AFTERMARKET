@@ -31,8 +31,18 @@ export async function readD1ResearchReceipts(db,options,policy){
     .bind(market,lower,options.asOf,options.knowledgeAsOf,researchSamples+1)));
   if(results.length!==selected.length)throw Error('D1 research batch incomplete');
   const rows=results.flatMap(result=>decodeRows(result,options,oldest,researchSamples+1).slice(-researchSamples));
-  return {rows,coverage:{sampleLimitPerMarket:researchSamples,
-    truncatedMarkets:selected.filter((_,index)=>results[index].results.length>researchSamples)}};
+  const coverage={sampleLimitPerMarket:researchSamples,
+    truncatedMarkets:selected.filter((_,index)=>results[index].results.length>researchSamples)};
+  if(!selected.includes('0'))return {rows,coverage};
+  // Spot keeps its own per-source cap so it never displaces native samples.
+  const spot=await db.prepare(`SELECT payload FROM spot_receipt
+    WHERE market='0' AND observed>=?1 AND observed<=?2 AND known<=?3
+    ORDER BY observed DESC,record DESC LIMIT ?4`)
+    .bind(lower,options.asOf,options.knowledgeAsOf,researchSamples+1).all();
+  const spotRows=decodeRows(spot,options,oldest,researchSamples+1);
+  if(spotRows.some(row=>row.source!=='jupiter-spot'||row.market!=='0'))throw Error('D1 spot scope mismatch');
+  return {rows:[...rows,...spotRows.slice(-researchSamples)],
+    coverage:{...coverage,spotTruncated:spot.results.length>researchSamples}};
 }
 
 // A seek cursor is scoped by the requested market and the two explicit cutoffs.
@@ -69,9 +79,25 @@ export async function writeD1Receipts(db,rows){
   return {inserted,replayed:receipts.length-inserted};
 }
 
-export async function verifyD1Batch(db,rows,clock){
+export async function writeD1SpotReceipts(db,rows){
+  const receipts=derivativeBatch(rows);
+  if(receipts.length>1||receipts.some(row=>row.source!=='jupiter-spot'||row.market!=='0'||row.finality!=='unverified'))
+    throw Error('Invalid D1 spot batch');
+  if(!receipts.length)return {inserted:0,replayed:0};
+  const writes=receipts.map(row=>db.prepare(`INSERT INTO spot_receipt
+    (market,record,observed,known,digest,payload) VALUES (?1,?2,?3,?4,?5,?6)
+    ON CONFLICT (market,record) DO UPDATE SET digest=NULL WHERE spot_receipt.digest<>excluded.digest`)
+    .bind(row.market,row.record,row.observedAt,row.knownAt,row.digest,JSON.stringify(row)));
+  const results=await db.batch(writes);
+  if(results.length!==writes.length||results.some(result=>!result.success))throw Error('D1 spot transaction failed');
+  const inserted=results.reduce((n,result)=>n+result.meta.changes,0);
+  return {inserted,replayed:receipts.length-inserted};
+}
+
+export async function verifyD1Batch(db,rows,clock,table='native_receipt'){
+  if(!['native_receipt','spot_receipt'].includes(table))throw Error('Invalid D1 receipt table');
   const current=new Date(clock()).toISOString();
-  const reads=rows.map(row=>db.prepare('SELECT payload FROM native_receipt WHERE market=?1 AND record=?2')
+  const reads=rows.map(row=>db.prepare('SELECT payload FROM '+table+' WHERE market=?1 AND record=?2')
     .bind(row.market,row.record));
   const results=await db.batch(reads);
   if(results.length!==rows.length)throw Error('D1 readback incomplete');

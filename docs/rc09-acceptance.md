@@ -76,7 +76,82 @@ Access was through the Cloudflare MCP connector on account AFTERMARKET. The conn
 
 **Deployed `research-data` source** already contains the protocol-funding receipt fields (`protocolFunding`, `fundingAt`). It contains no Jupiter collection and no liquidation collection.
 
-## 4–7. Hosted deployment, Jupiter, hosted liquidation, hosted verification and rollback — blocked
+## 5. Hosted Jupiter SOL spot collection — implemented and locally qualified; not deployed
+
+**Design.**
+- `research-data` reuses the existing `JUP_API_KEY` secret through the reviewed `collectComparableSpot` path:
+  - one Jupiter Price v3 request;
+  - block time confirmed by two public RPC endpoints, which must agree;
+  - recorded as `finality: unverified`.
+- Spot runs only after a native batch has been admitted, persisted and read back in the same scheduled invocation. It shares that run's D1 reservation, so the provider budget is unchanged.
+- A spot failure is logged as `spot-collection` and never discards native receipts.
+- It is gated by:
+  - `AM_JUP_SPOT_NETWORK_AUTHORIZED`
+  - `AM_RESEARCH_NETWORK_AUTHORIZED`
+  - `AM_SOLANA_RPC_NETWORK=solana-mainnet-beta`
+  - `AM_JUP_SPOT_DATA_APPROVAL`
+  - `JUP_API_KEY`
+
+**Storage.**
+- Receipts go into a new `spot_receipt` table in the existing D1 database (`sql/rc09-spot-d1.sql`, SHA-256 `bb25f153…0393`).
+- The finalized-only `native_receipt` constraint is untouched.
+- The migration is additive. The current production version never reads the new table, so rolling back to `da09590d` needs no schema change.
+- Reads keep their own per-source cap of 16, so spot samples never displace native samples.
+- Spot never enters basis without an aligned mark.
+
+**Deployment order (mandatory).**
+1. Apply `sql/rc09-spot-d1.sql`.
+2. Deploy the new version.
+
+The new read path fails closed with a 503 until the table exists (scenario 5 below).
+
+**Qualification.**
+
+`node scripts/qualify-spot-collection.mjs` exercises the built bundle under workerd/Miniflare with a real D1 SQLite. It passed 5 of 5 scenarios:
+
+1. Healthy run: 3 native receipts plus 1 spot receipt persisted and read back. The spot is exact (`131123456789`, scale 9) and served as unverified.
+2. Jupiter returns HTTP 500: native receipts are kept and the spot failure is logged.
+3. The two RPC block times disagree: spot is marked unavailable and nothing is stored.
+4. Spot disabled: no Jupiter or public RPC contact.
+5. Migration not applied: reads fail closed.
+
+Across all scenarios:
+- The Jupiter key is sent only to `api.jup.ag`.
+- Neither credential appears in any log or response.
+- Exactly three Helius requests are made per run.
+
+The fixtures are deterministic local values that prove runtime behaviour. They are not market observations.
+
+**Browser.** `qualification/rc09-protected-browser.mjs` adds a second phase:
+- the three genuine hosted receipts from slot 478849075 (`qualification/rc09-hosted-receipts.json`);
+- one labelled spot fixture that exercises the new provider-reported spot card.
+
+Result: 12 of 12 passed (Chromium, Firefox and WebKit × desktop and mobile × empty and hosted).
+
+**Candidate build fingerprints** (`scripts/build-observed-worker.mjs`):
+- `data.mjs` `2f4a1539…d23c`
+- `worker.mjs` `e549d10e…0910`
+- `assets/terminal.js` `f955f222…27da`
+
+## 6. Hosted liquidation collection — blocked on budget and coverage method (founder decision)
+
+Live measurement, December 8 at about 04:10 UTC, over public RPC:
+- The Velocity program processed 1,000 finalized transactions in 444 seconds, about 8,100 per hour.
+- Of 200 sampled transactions, the 93 that returned logs contained no `LiquidatePerp` instruction. The rest were Pyth Lazer oracle posts, bid/ask TWAP updates, signed taker orders and cancellations.
+
+Liquidation events can only be found by reading transaction logs. No account or filter isolates them.
+
+Indexing every program transaction would take roughly 80 full-transaction Helius requests per hour, against the current three requests per 30 minutes. That would need either:
+- a larger paid provider budget, which is a spending authorization; or
+- a provider webhook into a public route, which is new infrastructure.
+
+Both require founder authorization.
+
+Separately, the pinned decoder still has open release gates: IDL-to-deployed-program verification and protocol-quote → USD conversion. The evidence schema does not yet admit `liquidation` for `velocity-onchain`.
+
+No liquidation collector was deployed and no liquidation activity is claimed. The Liquidation Intelligence view keeps reporting unobserved hours as unavailable.
+
+## 4 and 7. Hosted deployment, verification and rollback — blocked on deployment access
 
 These items need authenticated Cloudflare API access to:
 
