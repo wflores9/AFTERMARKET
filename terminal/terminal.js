@@ -3,7 +3,8 @@ const $=id=>document.getElementById(id);
 const el=(tag,value,cls)=>{const n=document.createElement(tag);if(value!==undefined)n.textContent=String(value);if(cls)n.className=cls;return n;};
 const percent=n=>typeof n==='number'&&Number.isFinite(n)?n.toLocaleString(undefined,{maximumFractionDigits:1})+'%':'—';
 let result=null,request=0,demo=null,researchToken=null,accessRevision=0;
-let replayWorkspace=false,ownerReplay=false;
+// ownerReplay: an Access-verified owner session, or the public finalized replay. Neither uses a token.
+let replayWorkspace=false,ownerReplay=false,publicReplay=false;
 const researchFetch=path=>fetch(path,{redirect:'error',cache:'no-store',
   headers:!ownerReplay&&researchToken?{Authorization:'Bearer '+researchToken}:{}});
 const expirations=new Map();
@@ -135,7 +136,8 @@ async function accountStatus(){
       replayWorkspace=true;
       // Only the protected replay backend may advertise this owner session.
       const ownerSession=a.signedIn===true&&a.ownerAccess===true;
-      ownerReplay=ownerSession&&a.researchAccess==='owner';
+      publicReplay=a.signedIn===false&&a.ownerAccess===false&&a.researchAccess==='public';
+      ownerReplay=ownerSession&&a.researchAccess==='owner'||publicReplay;
       const needsToken=ownerSession&&a.researchAccess===undefined&&a.privateResearch===true;
       $('replay-methods').hidden=false;
       $('lifecycle-methods').hidden=true;
@@ -152,7 +154,8 @@ async function accountStatus(){
       }
       document.querySelector('.research-nav .nav-group').hidden=true;
       $('edition-stamp').textContent='FINALIZED REPLAY';
-      $('account-status').textContent=ownerSession?'Owner access · Read-only replay':'Owner sign-in required';
+      $('account-status').textContent=publicReplay?'Public access · Finalized on-chain replay'
+        :ownerSession?'Owner access · Read-only replay':'Owner sign-in required';
       $('research-access').hidden=!needsToken;
       if(ownerReplay)$('derivative-form').requestSubmit();
       else $('derivative-result').textContent=needsToken

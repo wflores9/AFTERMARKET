@@ -6,8 +6,8 @@ import {join,resolve} from 'node:path';
 import {Miniflare} from 'miniflare';
 import {chromium} from 'playwright-core';
 import {buildObserved} from './build-observed-worker.mjs';
-import {writeD1Receipts,readD1Receipts,reserveD1Collection,coolDownD1Collection} from '../src/derivatives-d1.mjs';
-import {evidence,atomic} from '../src/derivatives.mjs';
+import {writeD1Receipts,readD1Receipts,reserveD1Collection,coolDownD1Collection,writeD1SpotReceipts,writeD1LiquidationReceipts} from '../src/derivatives-d1.mjs';
+import {evidence,atomic,NATIVE_SOL_MINT} from '../src/derivatives.mjs';
 import {derivativeReport} from '../src/derivatives-research.mjs';
 import {dataWorker} from '../edge/observed/data.mjs';
 import {retention} from '../src/retention.mjs';
@@ -70,7 +70,9 @@ function start(dbId='observed-private',storage=persistence){
   ]});
 }
 const exact=receipts.map(row=>row.receiptDigest).sort();
-const schema=(await readFile(join(staged,'schema.sql'),'utf8')).split(';').map(x=>x.trim()).filter(Boolean);
+// Production D1 carries the RC 09 spot and liquidation tables beside native receipts.
+const schema=(await Promise.all([join(staged,'schema.sql'),'sql/rc09-spot-d1.sql','sql/rc09-liquidation-d1.sql']
+  .map(path=>readFile(path,'utf8')))).join(';').split(';').map(x=>x.trim()).filter(Boolean);
 const setup=db=>db.batch(schema.map(sql=>db.prepare(sql)));
 const asOf=new Date().toISOString();
 const options={asOf,knowledgeAsOf:asOf,market:null};
@@ -162,37 +164,64 @@ try{
   assert.equal(contacts,3);
   assert.deepEqual(waits,[100]);
 
-  const headers={'Cf-Access-Jwt-Assertion':jwt()};
+  // Labelled local fixtures for provider-licensed sources. They must never reach a public response.
+  const sol=receipts.find(row=>row.asset==='SOL');
+  const spotFixture=evidence({scope:'solana-competition',source:'jupiter-spot',kind:'perpetual',market:'0',asset:'SOL',
+    record:'spot:'+sol.slot,reference:NATIVE_SOL_MINT+':'+sol.slot,observedAt:sol.observedAt,knownAt:sol.knownAt,
+    finality:'unverified',slot:sol.slot,outcome:null,depthBandBps:null,metrics:{spot:atomic('59822747843',9,'USD/base')}});
+  const signature='5'.repeat(88);
+  const liquidationFixture=evidence({scope:'solana-competition',source:'velocity-liquidation',kind:'perpetual',market:'0',asset:'SOL',
+    record:signature+':'+'c'.repeat(64),reference:signature+':'+'c'.repeat(64)+':42',observedAt:sol.observedAt,knownAt:sol.knownAt,
+    finality:'finalized',slot:sol.slot,outcome:null,depthBandBps:null,metrics:{liquidation:atomic('1250000000',6,'USD')}});
+  await writeD1SpotReceipts(db,[spotFixture]);
+  await writeD1LiquidationReceipts(db,[liquidationFixture]);
+
+  const owner={'Cf-Access-Jwt-Assertion':jwt()};
+  const headers={};
   const request=(path,init={})=>mf.dispatchFetch(host+path,{headers,...init});
   const assertStatus=async(path,status,init)=>assert.equal((await request(path,init)).status,status,path);
-  for(const path of ['/','/terminal.js','/api/account','/api/derivatives','/assets/terminal.js']){
-    await assertStatus(path,403,{headers:{}});
-  }
   const history='/api/derivatives/history?market=0&asOf='+asOf+'&knowledgeAsOf='+asOf;
-  for(const invalid of [jwt({email:'nonowner@example.test'}),jwt({aud:['b'.repeat(64)]}),jwt({exp:1}),
+  const adminHistory=history.replace('/api/','/api/admin/');
+  // Public routes need no credential. Admin routes reject absent, wrong-identity and forged assertions.
+  for(const path of ['/','/terminal.js','/api/account','/api/derivatives',history])await assertStatus(path,200);
+  for(const invalid of [undefined,jwt({email:'nonowner@example.test'}),jwt({aud:['b'.repeat(64)]}),jwt({exp:1}),
     jwt({iss:'https://other.cloudflareaccess.com'}),jwt({}, {alg:'none'}),jwt().replace(/\.[^.]+$/,'.bad')]){
-    for(const path of ['/','/api/account','/api/derivatives',history]){
-      await assertStatus(path,403,{headers:{'Cf-Access-Jwt-Assertion':invalid}});
-    }
+    const forged=invalid?{'Cf-Access-Jwt-Assertion':invalid}:{};
+    for(const path of ['/api/admin/account','/api/admin/derivatives',adminHistory,'/api/admin/coverage'])
+      await assertStatus(path,403,{headers:forged});
+    const visible=await (await request('/api/account',{headers:forged})).json();
+    assert.equal(visible.researchAccess,'public');
   }
   const account=await (await request('/api/account')).json();
-  assert.equal(account.researchAccess,'owner');
-  assert.equal(account.walletRead,false);
-  await assertStatus(history,403,{headers:{}});
+  assert.deepEqual([account.researchAccess,account.signedIn,account.ownerAccess,account.walletRead],['public',false,false,false]);
+  const ownerAccount=await (await request('/api/admin/account',{headers:owner})).json();
+  assert.equal(ownerAccount.researchAccess,'owner');
+  const publicFull=await (await request('/api/derivatives?asOf='+encodeURIComponent(asOf))).json();
+  const ownerFull=await (await request('/api/admin/derivatives?asOf='+encodeURIComponent(asOf),{headers:owner})).json();
+  const publicText=JSON.stringify(publicFull),ownerText=JSON.stringify(ownerFull);
+  assert.ok(!/jupiter-spot|velocity-liquidation|spot:|59822747843|1250000000/.test(publicText),'public excludes licensed inputs');
+  assert.equal(publicFull.coverage.distribution,'public');
+  assert.ok(/jupiter-spot/.test(ownerText)&&/velocity-liquidation/.test(ownerText),'owner scope retains licensed inputs');
+  const publicCoverage=await (await request('/api/coverage')).json();
+  assert.equal(publicCoverage.access,'public');
+  assert.equal(publicCoverage.finalizedReceiptCount,4);
   await assertStatus(history,405,{method:'POST'});
+  await assertStatus('/api/admin/derivatives',405,{method:'POST',headers:owner});
   await assertStatus(history+'&beforeRecord=helius:1',400);
   const historyPage=await request(history);
   assert.equal(historyPage.status,200);
   assert.equal((await historyPage.json()).rows.length,2);
   await assertStatus('/api/derivatives',405,{method:'POST'});
   await assertStatus('/api/derivatives?market=0&market=1',400);
-  assert.equal((await mf.dispatchFetch('https://wrong.example.test/',{headers})).status,403);
+  assert.equal((await mf.dispatchFetch('https://wrong.example.test/',{headers:owner})).status,403);
   const internal=await mf.getWorker('research-data');
   assert.equal((await internal.fetch('https://research-data.blockchain-d7e.workers.dev/api/derivatives')).status,404);
   for(const path of ['/.git/HEAD','/AGENTS.md','/data.mjs','/worker.mjs','/terminal.js.map','/schema.sql',
     '/manifest.json','/market.sqlite','/assets/terminal.js','/receipts.logical-backup.json']){
     await assertStatus(path,404);
   }
+  await assertStatus('/api/admin/terminal.js',403);
+  await assertStatus('/api/admin/terminal.js',404,{headers:owner});
   const forbidden=/sourceMappingURL|AM_HELIUS_RPC_KEY|function (?:dislocationReport|collectVelocityMarket)|BEGIN PRIVATE KEY/;
   for(const path of ['/','/about','/terminal.css','/terminal.js','/favicon.svg','/brand-mark.svg','/brand-mark-reversed.svg','/workspace-preview.webp']){
     const r=await request(path);
@@ -250,12 +279,13 @@ try{
     await page.route('**/*',async route=>{
       const req=route.request();
       if(new URL(req.url()).origin!==host)return route.abort();
-      const r=await mf.dispatchFetch(req.url(),{method:req.method(),
-        headers:{...req.headers(),'Cf-Access-Jwt-Assertion':headers['Cf-Access-Jwt-Assertion']}});
+      // Public visitor: no Access assertion is injected.
+      const r=await mf.dispatchFetch(req.url(),{method:req.method(),headers:req.headers()});
       await route.fulfill({status:r.status,headers:Object.fromEntries(r.headers),body:Buffer.from(await r.arrayBuffer())});
     });
     await page.goto(host);
     await page.locator('.insight-value').first().waitFor();
+    assert.equal(await page.locator('#account-status').innerText(),'Public access · Finalized on-chain replay');
     assert.equal(await page.getByLabel('Private research token').isVisible(),false);
     assert.equal(await page.getByRole('button',{name:'Unlock research'}).isVisible(),false);
     const out=page.locator('#derivative-result');
@@ -325,8 +355,9 @@ try{
       globalReservationContenders:8,globalReservationWinners:1,fixtureRpcCalls:contacts,
       receiptPayloadBytes:receipts.reduce((n,r)=>n+Buffer.byteLength(JSON.stringify(r)),0),
       localSqliteFileBytes:dbFiles},
-    access:{signedFixtureJwt:true,signOutRejected:true,wrongIdentityAudienceIssuerSignatureRejected:true,
-      alternateHostRejected:true,ownerAssertionSufficient:true,privatePathsRejected:true,walletUnavailable:true},
+    access:{publicReadsWithoutCredential:true,publicExcludesLicensedInputs:true,adminSignedFixtureJwt:true,
+      adminAbsentWrongIdentityAudienceIssuerSignatureRejected:true,alternateHostRejected:true,
+      privatePathsRejected:true,walletUnavailable:true},
     measurement,loadFixture:{rows:337,...loadMeasurement},fingerprint:report.dislocation.fingerprint};
   const encoded=JSON.stringify(proof,null,2)+'\n';
   await writeFile(join(output,'qualification.json'),encoded,{mode:0o600});

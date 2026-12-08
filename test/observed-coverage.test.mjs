@@ -19,7 +19,18 @@ test('Observed D1 replay yields exact four-receipt coverage',async()=>{
  assert.equal(report.lifecycleProducts['Market Fingerprint'].status,'unavailable');
  assert.equal(report.complete,false);
  assert.equal(report.receiptsComplete,false);
- assert.equal(report.collector,'disabled');
+ assert.equal(report.collector,'inactive');
+ assert.equal(report.access,'owner-only');
+});
+test('Public coverage reads the public scope and derives an active collector from evidence',async()=>{
+ const seen=[];
+ const fresh=rows.map(x=>({...x,observedAt:'2026-12-06T17:30:00.000Z',knownAt:'2026-12-06T17:30:01.000Z'}));
+ const report=await buildCoverage({clock:now,access:'public',origin:'http://public.internal',fetchInternal:async u=>{seen.push(new URL(u).origin);return fake(fresh)(u);}});
+ assert.equal(report.access,'public');
+ assert.equal(report.collector,'active');
+ assert.ok(seen.length>0&&seen.every(o=>o==='http://public.internal'));
+ assert.ok(report.limitations.some(x=>x.includes('excludes provider-licensed inputs')));
+ await assert.rejects(buildCoverage({clock:now,access:'public',origin:'https://evil.example',fetchInternal:fake()}),/Invalid coverage scope/);
 });
 test('Synthetic provenance cannot count as finalized evidence',async()=>{
  const report=await buildCoverage({clock:now,fetchInternal:fake(rows.map(x=>({...x,source:'synthetic'})),'synthetic-demo')});

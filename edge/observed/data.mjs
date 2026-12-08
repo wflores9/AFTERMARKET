@@ -9,6 +9,11 @@ import {discoverVelocityLiquidations,verifyVelocityLiquidation,candidatesPerRun}
 // Workerd implements manual redirect handling. The collector rejects non-2xx responses.
 const workerFetch=(url,init)=>fetch(url,{...init,redirect:'manual'});
 const unavailable=()=>Response.json({error:'Research unavailable'},{status:503});
+// Public distribution is limited to finalized on-chain observations decoded from the
+// ledger. Provider-licensed inputs (Jupiter spot, provider-discovered liquidations)
+// are never read into a public response, so no derived value can depend on them.
+const publicRow=row=>row?.source==='velocity-onchain'&&row.finality==='finalized';
+const ORIGINS=new Set(['http://research.internal','http://public.internal']);
 export function dataWorker({clock=Date.now,fetchImpl=workerFetch,wait=ms=>scheduler.wait(ms),log=record=>console.log(record)}={}){
   // One Jupiter price request plus two public block-time reads, admitted by the same
   // D1 reservation as the native batch. A spot failure never discards native receipts.
@@ -62,7 +67,7 @@ export function dataWorker({clock=Date.now,fetchImpl=workerFetch,wait=ms=>schedu
     async fetch(request,env){
       const url=new URL(request.url);
       const history=url.pathname==='/api/derivatives/history';
-      if(request.method!=='GET'||url.origin!=='http://research.internal'||!history&&url.pathname!=='/api/derivatives')
+      if(request.method!=='GET'||!ORIGINS.has(url.origin)||!history&&url.pathname!=='/api/derivatives')
         return Response.json({error:'Not found'},{status:404});
       if(env.AM_RESEARCH_ENABLED!=='yes')return unavailable();
       let options,cursor;
@@ -87,8 +92,12 @@ export function dataWorker({clock=Date.now,fetchImpl=workerFetch,wait=ms=>schedu
       catch{return Response.json({error:'Invalid research query'},{status:400});}
       try{
         const rights=retention(env,'research',clock());
-        const {rows,next,coverage}=history?await readD1HistoryPage(env.EVIDENCE,options,rights,cursor):
+        const shared=url.origin==='http://public.internal';
+        const read=history?await readD1HistoryPage(env.EVIDENCE,options,rights,cursor):
           await readD1ResearchReceipts(env.EVIDENCE,options,rights);
+        const rows=shared?read.rows.filter(publicRow):read.rows,next=read.next;
+        const coverage=shared&&read.coverage?{sampleLimitPerMarket:read.coverage.sampleLimitPerMarket,
+          truncatedMarkets:read.coverage.truncatedMarkets,distribution:'public',publicSources:['velocity-onchain']}:read.coverage;
         const valid=assertCurrentPolicy(env,'research',rights,clock);
         const deadline=researchDeadline({histories:[],derivatives:rows},valid);
         if(clock()>=deadline)return unavailable();

@@ -31,21 +31,24 @@ const observedStatus = (views,key) => {
 };
 const unavailable=reason=>({status:'unavailable',reason});
 
-export async function buildCoverage({fetchInternal,clock=Date.now}={}) {
+export async function buildCoverage({fetchInternal,clock=Date.now,access='owner-only',origin='http://research.internal'}={}) {
+  if(!['owner-only','public'].includes(access)||!['http://research.internal','http://public.internal'].includes(origin))
+    throw Error('Invalid coverage scope');
   const generatedAt = new Date(clock()).toISOString();
   const lifecycleProducts = Object.fromEntries(lifecycle.map(name=>[name,unavailable('No licensed observed pool history is deployed')]));
   const derivativeProducts = Object.fromEntries(Object.keys(derivatives).map(name=>[name,unavailable('No qualifying observed input at this time')]));
   const perMarket = Object.fromEntries(Object.entries(markets).map(([id,name])=>[name,{id,count:0,latestObservedAt:null}]));
   const result={schema:'aftermarket-coverage-v1',generatedAt,sourceMode:'observed-only',
-    competitionScope:source,access:'owner-only',collector:'disabled',
+    competitionScope:source,access,collector:'unverified',
     lifecycleProducts,derivativeProducts,markets:perMarket,
     finalizedReceiptCount:0,receiptsComplete:false,complete:false,
     commercialReady:false,publicJudgeReady:false,
-    limitations:['No observed lifecycle dataset','Continuous on-chain collection is disabled',
+    limitations:['No observed lifecycle dataset',
       'No commercial provider rights confirmed','No independent judge account qualified']};
+  if(access==='public')result.limitations.push('Public view excludes provider-licensed inputs: Jupiter spot, Jupiter prediction and provider-discovered liquidations');
   if(typeof fetchInternal!=='function')return result;
   const request=async path=>{
-    const response=await fetchInternal('http://research.internal'+path);
+    const response=await fetchInternal(origin+path);
     if(!response?.ok)throw Error('Internal read unavailable');
     return response.json();
   };
@@ -87,6 +90,10 @@ export async function buildCoverage({fetchInternal,clock=Date.now}={}) {
       result.limitations.push('Receipt history unavailable for '+name);
     }
   }
+  // Collection status is read from the evidence: a finalized receipt in every market within two hours.
+  const recent=Object.values(perMarket).map(m=>m.latestObservedAt?Date.parse(generatedAt)-Date.parse(m.latestObservedAt):Infinity);
+  result.collector=recent.every(age=>age>=0&&age<=7200000)?'active':'inactive';
+  if(result.collector==='inactive')result.limitations.push('No finalized receipt in every market within the last two hours');
   result.receiptsComplete=result.finalizedReceiptCount>=7 &&
     Object.values(perMarket).every(m=>m.count>0);
   return result;
