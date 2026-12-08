@@ -208,3 +208,14 @@ These items need authenticated Cloudflare API access to:
 The connector above cannot upload, deploy or read secret names, and this environment has no Cloudflare API token. Following the restriction on new credentials, the founder's existing Cloudflare API token must be supplied through the environment's network-secret form for `api.cloudflare.com`. It is never pasted into chat or committed.
 
 Jupiter has not been wired into the hosted collector (`edge/observed/data.mjs`). That integration depends on the exact secret name bound on `research-data`, which can be confirmed only through that API access. Nothing was deployed, and no hosted result is claimed.
+
+## Final execution — December 8, 2026, 11:30 UTC
+
+- `feat/rc09-funding-ci` was fast-forwarded to `4e386f4`. The remote tree `256b9cd3…423a` matches the local tree.
+- **Production D1 migrations applied** to `aftermarket-competition-replay`: `spot_receipt` and `liquidation_receipt`, with their indexes. Afterwards:
+  - `native_receipt` is intact: 161 rows, 0 conflicts;
+  - both new tables are empty;
+  - the live `research-data` version is unaffected and still collecting (newest batch 11:00:37Z).
+- **Hosted data verification, read-only:** the newest batch (slot 478967142) reproduces all three digests locally. Public RPC block time is 2026-12-08T11:00:37Z, equal to `observedAt`.
+- **Access enforcement:** unauthenticated `/` and `/api/derivatives` on the research origin return 302 to Cloudflare Access.
+- **Not deployed.** The connected Cloudflare MCP cannot upload or deploy versions, and the request for the existing API token was declined. `research-data` stays at the production version (expected `da09590d-46cd-480a-8650-52f2c01a48ca`), and `research` is unchanged. No rollback was needed.
