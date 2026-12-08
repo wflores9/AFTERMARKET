@@ -84,7 +84,15 @@
   <div id="derivative-result" class="research-output" aria-live="polite"></div>
 </section>
 
-<section class="panel methods" id="method" aria-labelledby="method-heading"><div class="panel-head"><div><p class="eyebrow">08 / Research standard</p><h2 id="method-heading">Uncertainty is data.</h2></div></div><div class="methods-grid"><p>Only observations available at the historical cutoff are included. The initial observation must be within 24 hours of pool creation. Endpoint measurements must fall within six hours before the selected age. USD reserve changes reflect price changes as well as liquidity movements.</p><p>Activity requires at least $1,000 in observed reserves and one reported trade in the prior 24 hours. This is not a safety score. Missing evidence is never treated as zero. Charts plot observations only and never interpolate across gaps.</p></div><p><small>Methodology: pool-lifecycle-v0.2 · Provider-reported identities, independent chain verification pending · No public redistribution or billing enabled.</small></p></section>
+<section class="panel methods" id="method" aria-labelledby="method-heading">
+  <div class="panel-head"><div><p class="eyebrow">Research standard</p><h2 id="method-heading">How to read the evidence</h2></div></div>
+  <div class="methods-grid" id="replay-methods" hidden>
+    <article><h3>What was observed</h3><p>Each receipt identifies a finalized Solana account read. Open interest uses the market’s base asset. Funding keeps the protocol’s quote-per-base units.</p></article>
+    <article><h3>What changed</h3><p>The change compares two eligible observations. The interval between reads can contain activity the replay never captured.</p></article>
+    <article><h3>What was known</h3><p>The observation cutoff limits when a reading occurred. The knowledge cutoff limits when it became available. Both apply to the result.</p></article>
+  </div>
+  <div id="lifecycle-methods"><div class="methods-grid"><p>Only observations available at the historical cutoff are included. The initial observation must be within 24 hours of pool creation. Endpoint measurements must fall within six hours before the selected age. USD reserve changes reflect price changes as well as liquidity movements.</p><p>Activity requires at least $1,000 in observed reserves and one reported trade in the prior 24 hours. This is not a safety score. Missing evidence is never treated as zero. Charts plot observations only and never interpolate across gaps.</p></div><p><small>Methodology: pool-lifecycle-v0.2 · Provider-reported identities, independent chain verification pending · No public redistribution or billing enabled.</small></p></div>
+</section>
 </main><footer>AFTERMARKET / BEYOND THE LAUNCH <span>Research, not recommendations.</span></footer>
 </div>
 </div>
