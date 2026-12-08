@@ -51,6 +51,31 @@ Each pass checks:
 
 Result: 6 of 6 passed, with no skips. `npm test` passed 203 of 203. The CI workflow now installs all three engines with their system dependencies.
 
+## Hosted collection verification (read-only, December 8, 2026 04:01 UTC)
+
+Access was through the Cloudflare MCP connector on account AFTERMARKET. The connector can list Workers, read Worker source and query D1. It has no tool to upload versions, deploy, roll back or read secret names.
+
+**Workers present:**
+- `research`, `research-data` and `terminal`: preserved.
+- `aftermarket-jupiter-qualification`, created 2026-12-07: predates this package.
+- `aftermarket-access-probe`, created 2026-12-03: predates this package.
+
+**D1 `aftermarket-competition-replay` (`f86abc6c-aaf2-42e6-b99a-16f8ea2b1c62`):**
+- 122 `native_receipt` rows: SOL 44, BTC 39, ETH 39.
+- Observed from 2026-12-05T04:08:43Z to 2026-12-08T04:00:37Z, across 45 slots up to 478849075.
+- All 122 are `velocity-onchain` and finalized. Each stored digest equals its payload digest, and no row has a digest conflict.
+- None carries a liquidation metric.
+
+**Independent check of the latest batch (slot 478849075):**
+- Recomputing with `src/derivatives.mjs` `evidence()` reproduces both digests for all three markets:
+  - SOL `5a02b13c…bf74`
+  - BTC `dd0718f9…281f`
+  - ETH `699877b2…731a`
+- Public Solana RPC `getBlockTime(478849075)` returns 1796702437, which is 2026-12-08T04:00:37Z and equals `observedAt`.
+- Finalized `getMultipleAccounts` shows all three market accounts owned by `vELoC1audYbSYVRXn1vPaV8Axoa9oU6BYmNGZZBDZ1P`, each 1560 bytes.
+
+**Deployed `research-data` source** already contains the protocol-funding receipt fields (`protocolFunding`, `fundingAt`). It contains no Jupiter collection and no liquidation collection.
+
 ## 4–7. Hosted deployment, Jupiter, hosted liquidation, hosted verification and rollback — blocked
 
 These items need authenticated Cloudflare API access to:
@@ -60,6 +85,6 @@ These items need authenticated Cloudflare API access to:
 - run the hosted checks;
 - keep `research-data` version `da09590d-46cd-480a-8650-52f2c01a48ca` as the rollback target.
 
-This environment has no Cloudflare credential. Following the restriction on new credentials, the founder's existing Cloudflare API token must be supplied through the environment's network-secret form for `api.cloudflare.com`. It is never pasted into chat or committed.
+The connector above cannot upload, deploy or read secret names, and this environment has no Cloudflare API token. Following the restriction on new credentials, the founder's existing Cloudflare API token must be supplied through the environment's network-secret form for `api.cloudflare.com`. It is never pasted into chat or committed.
 
 Jupiter has not been wired into the hosted collector (`edge/observed/data.mjs`). That integration depends on the exact secret name bound on `research-data`, which can be confirmed only through that API access. Nothing was deployed, and no hosted result is claimed.
